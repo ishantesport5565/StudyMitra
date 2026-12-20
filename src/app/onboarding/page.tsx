@@ -50,7 +50,10 @@ export default function OnboardingPage() {
       });
       if (!res.ok) throw new Error("Could not save onboarding preferences");
       toast("Your study workspace is ready!", "success");
-      router.push("/dashboard");
+      const rawNext =
+        typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("next") : null;
+      const safeNext = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : null;
+      router.push(safeNext || "/dashboard");
       router.refresh();
     } catch {
       toast("Please sign in first to save preferences.", "error");

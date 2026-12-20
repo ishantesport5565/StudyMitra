@@ -11,8 +11,8 @@ export const dynamic = "force-dynamic";
 export default async function ExamRoomPage(context: {
   params: Promise<{ roomCode: string }>;
 }) {
-  const user = await requireSessionUser();
   const { roomCode } = await context.params;
+  const user = await requireSessionUser(`/friends/exam/${encodeURIComponent(roomCode)}`);
   const db = localRepo.readDb();
   const room = (db.examRooms ?? []).find(
     (r) => r.roomCode.toUpperCase() === roomCode.toUpperCase()

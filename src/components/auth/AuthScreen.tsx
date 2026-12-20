@@ -12,6 +12,12 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useApp } from "@/components/providers/AppProviders";
 
+function getSafeNextPath(): string | null {
+  if (typeof window === "undefined") return null;
+  const next = new URLSearchParams(window.location.search).get("next");
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : null;
+}
+
 export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
   const { toast } = useApp();
@@ -39,7 +45,12 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
       });
       if (!res.ok) throw new Error("Failed");
       toast("Signed in! Let's start studying.", "success");
-      router.push(mode === "signup" || customEmail ? "/onboarding" : "/dashboard");
+      const safeNext = getSafeNextPath();
+      if (mode === "signup" || customEmail) {
+        router.push(safeNext ? `/onboarding?next=${encodeURIComponent(safeNext)}` : "/onboarding");
+      } else {
+        router.push(safeNext || "/dashboard");
+      }
       router.refresh();
     } catch {
       toast("Could not start session. Please try again.", "error");
@@ -56,10 +67,14 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
     setLoading(true);
     try {
       const supa = createBrowserSupabaseClient();
+      const safeNext = getSafeNextPath();
+      const redirectTo = safeNext
+        ? `${window.location.origin}/onboarding?next=${encodeURIComponent(safeNext)}`
+        : `${window.location.origin}/onboarding`;
       const { error } = await supa.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/onboarding`,
+          redirectTo,
         },
       });
       if (error) throw error;
@@ -106,7 +121,8 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
           const { error } = await supa.auth.verifyOtp({ phone, token: otp, type: "sms" });
           if (error) throw error;
         }
-        router.push("/onboarding");
+        const safeNext = getSafeNextPath();
+        router.push(safeNext ? `/onboarding?next=${encodeURIComponent(safeNext)}` : "/onboarding");
         router.refresh();
       }
     } catch (err) {
@@ -265,14 +281,26 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
               {mode === "login" ? (
                 <>
                   New here?{" "}
-                  <Link href="/signup" className="font-bold text-indigo-600 hover:underline">
+                  <Link
+                    href={(() => {
+                      const next = getSafeNextPath();
+                      return next ? `/signup?next=${encodeURIComponent(next)}` : "/signup";
+                    })()}
+                    className="font-bold text-indigo-600 hover:underline"
+                  >
                     Create an account
                   </Link>
                 </>
               ) : (
                 <>
                   Already have an account?{" "}
-                  <Link href="/login" className="font-bold text-indigo-600 hover:underline">
+                  <Link
+                    href={(() => {
+                      const next = getSafeNextPath();
+                      return next ? `/login?next=${encodeURIComponent(next)}` : "/login";
+                    })()}
+                    className="font-bold text-indigo-600 hover:underline"
+                  >
                     Log in
                   </Link>
                 </>

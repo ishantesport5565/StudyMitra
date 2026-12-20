@@ -59,7 +59,48 @@ test.describe("Phase 9 — Friends System, Study Squads, Exam Competition Rooms 
     await expect(page.getByTestId("exam-result-screen")).toBeVisible({ timeout: 25_000 });
     await expect(page.getByTestId("exam-room-standings")).toContainText("1 Finished");
 
-    // 5. Mobile zero-overflow check on /friends
+    // 5. Capture Host Friend Code + Squad Invite + Exam Room URL & test real 2nd-user invite flow while logged out!
+    const examRoomUrl = page.url();
+    await page.goto("/friends", { waitUntil: "networkidle" });
+    await expect(page.getByTestId("copy-friend-invite-link-btn")).toBeVisible();
+    const hostFriendCode = (await page.getByTestId("my-friend-code").innerText()).trim();
+
+    // Open a clean guest browser context (logged out) and follow the Friend Invite Link
+    const friendContext = await page.context().browser()!.newContext();
+    const friendPage = await friendContext.newPage();
+    await friendPage.goto(`http://localhost:3000/friends?invite=${encodeURIComponent(hostFriendCode)}`, {
+      waitUntil: "networkidle",
+    });
+    // Redirected to /login?next=... preserving the invite link
+    await expect(friendPage).toHaveURL(/\/login\?next=/);
+    await friendPage.getByPlaceholder("student@example.com").fill("friend_priya@studymitra.example");
+    await friendPage.getByRole("button", { name: "Send OTP" }).click();
+    await friendPage.getByPlaceholder("123456").fill("123456");
+    await friendPage.getByRole("button", { name: /Verify OTP/i }).click();
+    // Onboarding preserves ?next= and lands right back on /friends?invite=... -> auto-connects!
+    await friendPage.waitForURL("**/onboarding**");
+    await friendPage.getByRole("button", { name: /Open My Study Dashboard/i }).click();
+    await friendPage.waitForURL("**/friends**");
+    await expect(friendPage.getByTestId(`leaderboard-row-${hostFriendCode}`)).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // Friend follows Squad invite link (?squad=SQ-10AB)
+    await friendPage.goto("http://localhost:3000/friends?squad=SQ-10AB", {
+      waitUntil: "networkidle",
+    });
+    await expect(friendPage.getByTestId("squad-card-SQ-10AB")).toBeVisible({ timeout: 10_000 });
+
+    // Friend follows Exam Room invite link and submits -> 2 finished on Live Exam Room Leaderboard
+    await friendPage.goto(examRoomUrl, { waitUntil: "networkidle" });
+    await expect(friendPage.getByTestId("exam-room-page")).toBeVisible();
+    await friendPage.getByTestId("submit-exam-btn").click();
+    await expect(friendPage.getByTestId("exam-result-screen")).toBeVisible({ timeout: 25_000 });
+    await expect(friendPage.getByTestId("exam-room-standings")).toContainText("2 Finished");
+    await expect(friendPage.getByRole("button", { name: "Back to Friends Hub" })).toBeVisible();
+    await friendContext.close();
+
+    // 6. Mobile zero-overflow check on /friends
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/friends", { waitUntil: "networkidle" });
     const hasOverflow = await page.evaluate(

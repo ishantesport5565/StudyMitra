@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { DEMO_SESSION_COOKIE, LANGUAGE_COOKIE } from "@/lib/auth/session";
 import { localRepo } from "@/lib/data/local-repo";
@@ -11,9 +12,10 @@ export async function POST(req: Request) {
     body = {};
   }
 
+  const normalizedEmail = body.email?.trim().toLowerCase();
   const userId =
-    body.email && body.email !== "aarav.sharma@studymitra.example"
-      ? `user_${Buffer.from(body.email).toString("hex").slice(0, 16)}`
+    normalizedEmail && normalizedEmail !== "aarav.sharma@studymitra.example"
+      ? `user_${crypto.createHash("sha256").update(normalizedEmail).digest("hex").slice(0, 20)}`
       : DEMO_USER_ID;
 
   let profile = localRepo.getProfile(userId);

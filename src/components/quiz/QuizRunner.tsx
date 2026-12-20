@@ -203,15 +203,17 @@ export function QuizRunner({ subjectId, topicId, chapterId, scope, title }: Quiz
     if (sharingLink) return;
     setSharingLink(true);
     try {
+      const playable = questions.filter((q) => q.qType !== "match");
+      const toShare = (playable.length > 0 ? playable : questions).slice(0, 10);
       const res = await fetch("/api/challenges/share", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           topicTitle: title || "StudyMitra Quiz",
           creatorScore: score,
-          totalQuestions: questions.length,
+          totalQuestions: toShare.length,
           language,
-          questions: questions.slice(0, 10),
+          questions: toShare,
         }),
       });
       const json = await res.json();

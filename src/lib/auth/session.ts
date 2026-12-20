@@ -36,10 +36,14 @@ export async function getSessionUser(): Promise<UserProfile | null> {
   return profile;
 }
 
-export async function requireSessionUser(): Promise<UserProfile> {
+export async function requireSessionUser(nextPath?: string): Promise<UserProfile> {
   const user = await getSessionUser();
   if (!user) {
-    redirect("/login");
+    const safeNext =
+      nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
+        ? `?next=${encodeURIComponent(nextPath)}`
+        : "";
+    redirect(`/login${safeNext}`);
   }
   return user;
 }

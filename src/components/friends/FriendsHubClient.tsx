@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -74,6 +74,7 @@ export function FriendsHubClient({ subjects }: { subjects: Subject[] }) {
   const [selectedExamType, setSelectedExamType] = useState<"topic_20" | "full_80">("topic_20");
   const [roomTitle, setRoomTitle] = useState("");
   const [joinRoomCode, setJoinRoomCode] = useState("");
+  const handledInviteRef = useRef(false);
 
   const loadFriends = useCallback(async () => {
     try {
@@ -90,6 +91,48 @@ export function FriendsHubClient({ subjects }: { subjects: Subject[] }) {
   useEffect(() => {
     void loadFriends();
   }, [loadFriends]);
+
+  // Auto-accept ?invite=SM-XXXX or ?squad=SQ-XXXX invite links
+  useEffect(() => {
+    if (handledInviteRef.current || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const inviteCode = params.get("invite")?.trim();
+    const squadCode = params.get("squad")?.trim();
+    if (!inviteCode && !squadCode) return;
+
+    handledInviteRef.current = true;
+    (async () => {
+      if (inviteCode) {
+        const res = await fetch("/api/friends", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "add_by_code", friendCode: inviteCode }),
+        });
+        const json = await res.json();
+        if (res.ok) {
+          toast(`Connected with friend ${json.friend?.nickname ?? inviteCode}!`, "success");
+        } else {
+          toast(json.error || "Could not accept friend invite link.", "error");
+        }
+      }
+      if (squadCode) {
+        const res = await fetch("/api/friends", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "join_squad", code: squadCode }),
+        });
+        const json = await res.json();
+        if (res.ok) {
+          setActiveTab("squads");
+          toast(`Joined study squad "${json.squad?.name ?? squadCode}"!`, "success");
+        } else {
+          toast(json.error || "Could not join study squad link.", "error");
+        }
+      }
+      await loadFriends();
+      router.replace("/friends");
+    })();
+  }, [loadFriends, router, toast]);
 
   useEffect(() => {
     const id = setInterval(() => setTickNow(Date.now()), 1000);
@@ -254,6 +297,19 @@ export function FriendsHubClient({ subjects }: { subjects: Subject[] }) {
     toast(`Copied your Friend Code: ${data.myFriendCode}`, "success");
   }
 
+  function copyFriendInviteLink() {
+    if (!data) return;
+    const url = `${window.location.origin}/friends?invite=${encodeURIComponent(data.myFriendCode)}`;
+    navigator.clipboard?.writeText(url).catch(() => {});
+    toast("Friend invite link copied! Share it on WhatsApp.", "success");
+  }
+
+  function copySquadInviteLink(squadCode: string) {
+    const url = `${window.location.origin}/friends?squad=${encodeURIComponent(squadCode)}`;
+    navigator.clipboard?.writeText(url).catch(() => {});
+    toast(`Squad invite link copied (${squadCode})!`, "success");
+  }
+
   function formatRemainingTimer(squad: SquadWithMembers): string {
     const totalSec = squad.focusTimer.durationMinutes * 60;
     if (!squad.focusTimer.running || !squad.focusTimer.startedAt) {
@@ -294,6 +350,16 @@ export function FriendsHubClient({ subjects }: { subjects: Subject[] }) {
                 {data.myFriendCode}
                 <Copy className="h-3 w-3" />
               </button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={copyFriendInviteLink}
+                data-testid="copy-friend-invite-link-btn"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy Invite Link
+              </Button>
             </div>
           </div>
 
@@ -496,9 +562,17 @@ export function FriendsHubClient({ subjects }: { subjects: Subject[] }) {
               <Card key={squad.id} data-testid={`squad-card-${squad.code}`} className="p-5 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-base font-extrabold">{squad.name}</h3>
                       <Badge variant="outline">{squad.code}</Badge>
+                      <button
+                        type="button"
+                        onClick={() => copySquadInviteLink(squad.code)}
+                        data-testid={`copy-squad-link-${squad.code}`}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-50 dark:border-slate-700 dark:text-indigo-400"
+                      >
+                        <Copy className="h-3 w-3" /> Invite Link
+                      </button>
                     </div>
                     <p className="mt-0.5 text-xs text-slate-500">{squad.goal}</p>
                   </div>

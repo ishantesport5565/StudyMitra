@@ -230,9 +230,9 @@ export function ExamRunner({
                   </Button>
                 </>
               )}
-              <Link href={`/subjects/${paper.subjectId}`}>
+              <Link href={hideFreshPaperButton ? "/friends" : `/subjects/${paper.subjectId}`}>
                 <Button variant="outline" className="border-white/40 bg-white/10 text-white hover:bg-white/20">
-                  Back to Subject
+                  {hideFreshPaperButton ? "Back to Friends Hub" : "Back to Subject"}
                 </Button>
               </Link>
             </div>
