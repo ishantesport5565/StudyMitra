@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { getAIProvider } from "@/lib/ai/provider";
@@ -61,7 +62,7 @@ export async function GET(
 
   const existing = await repo.getTopicContent(user.id, topicId, lang);
   const saved: TopicContent = await repo.saveTopicContent({
-    id: existing?.id ?? `tc_${topicId}_${lang}`,
+    id: existing?.id ?? crypto.randomUUID(),
     topicId,
     userId: user.id,
     language: lang,

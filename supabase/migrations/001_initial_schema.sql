@@ -226,7 +226,8 @@ create table if not exists public.exam_attempts (
   total_marks integer not null,
   section_scores_json jsonb not null default '[]'::jsonb,
   topic_breakdown_json jsonb not null default '[]'::jsonb,
-  weak_topic_ids_json jsonb not null default '[]'::jsonb
+  weak_topic_ids_json jsonb not null default '[]'::jsonb,
+  answers_json jsonb not null default '[]'::jsonb
 );
 
 create table if not exists public.exam_answers (
@@ -501,3 +502,24 @@ create policy "Squad members view and update squads" on public.study_squads
 create policy "Authenticated users participate in exam rooms" on public.exam_rooms
   for all using (auth.role() = 'authenticated')
   with check (auth.role() = 'authenticated');
+
+-- PUBLIC SHAREABLE QUIZ CHALLENGES
+create table if not exists public.shared_challenges (
+  id text primary key,
+  creator_user_id uuid references public.profiles(id) on delete set null,
+  creator_nickname text not null,
+  creator_score integer not null default 0,
+  total_questions integer not null default 1,
+  topic_title text not null,
+  language text not null check (language in ('en', 'hi', 'hinglish')),
+  questions_json jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+alter table public.shared_challenges enable row level security;
+
+create policy "Anyone can view shared quiz challenges" on public.shared_challenges
+  for select using (true);
+
+create policy "Authenticated users can create shared challenges" on public.shared_challenges
+  for insert with check (auth.role() = 'authenticated');

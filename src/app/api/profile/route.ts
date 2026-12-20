@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { DEMO_SESSION_COOKIE, getSessionUser, LANGUAGE_COOKIE } from "@/lib/auth/session";
 import { repo } from "@/lib/data/repository";
-import { localRepo } from "@/lib/data/local-repo";
-import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 
 const updateProfileSchema = z.object({
   fullName: z.string().min(1).max(80).optional(),
@@ -64,13 +62,7 @@ export async function DELETE() {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!repo.isLiveSupabase()) {
-    localRepo.deleteUserAllData(user.id);
-  } else {
-    const supa = createServiceRoleSupabaseClient();
-    await supa.from("profiles").delete().eq("id", user.id);
-    await supa.auth.admin.deleteUser(user.id);
-  }
+  await repo.deleteUserAllData(user.id);
   const response = NextResponse.json({ ok: true, deleted: true });
   response.cookies.delete(DEMO_SESSION_COOKIE);
   return response;

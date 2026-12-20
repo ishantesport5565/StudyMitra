@@ -17,7 +17,14 @@ export async function getSessionUser(): Promise<UserProfile | null> {
         data: { user },
       } = await supa.auth.getUser();
       if (!user) return null;
-      const profile = await repo.getProfile(user.id);
+      let profile = await repo.getProfile(user.id);
+      if (!profile) {
+        profile = await repo.ensureProfileRow({
+          id: user.id,
+          email: user.email,
+          fullName: (user.user_metadata?.full_name as string | undefined) || "Student",
+        });
+      }
       return profile;
     } catch {
       return null;

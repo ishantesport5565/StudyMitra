@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/session";
-import { localRepo } from "@/lib/data/local-repo";
 import { repo } from "@/lib/data/repository";
 import { gradeExamPaperSubmission } from "@/lib/exam/grade-paper";
 
@@ -25,10 +24,7 @@ export async function GET(
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { roomCode } = await context.params;
-  const db = localRepo.readDb();
-  const room = (db.examRooms ?? []).find(
-    (r) => r.roomCode.toUpperCase() === roomCode.toUpperCase()
-  );
+  const room = await repo.getExamRoomByCode(roomCode);
   if (!room) {
     return NextResponse.json({ error: "Exam room not found" }, { status: 404 });
   }
@@ -43,10 +39,7 @@ export async function POST(
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { roomCode } = await context.params;
-  const db = localRepo.readDb();
-  const room = (db.examRooms ?? []).find(
-    (r) => r.roomCode.toUpperCase() === roomCode.toUpperCase()
-  );
+  const room = await repo.getExamRoomByCode(roomCode);
   if (!room) {
     return NextResponse.json({ error: "Exam room not found" }, { status: 404 });
   }
@@ -65,36 +58,24 @@ export async function POST(
     topics,
   });
 
-  // Refresh DB reference after gradeExamPaperSubmission persisted attempt & XP
-  const updatedDb = localRepo.readDb();
-  const targetRoom = (updatedDb.examRooms ?? []).find(
-    (r) => r.roomCode.toUpperCase() === roomCode.toUpperCase()
-  );
-  if (targetRoom) {
-    const alreadySubmitted = targetRoom.entries.some((e) => e.userId === user.id);
-    if (!alreadySubmitted) {
-      targetRoom.entries.push({
-        userId: user.id,
-        nickname: user.nickname || user.fullName || "Learner",
-        score: attempt.totalScore,
-        totalMarks: attempt.totalMarks,
-        accuracyPct:
-          attempt.totalMarks > 0
-            ? Math.round((attempt.totalScore / attempt.totalMarks) * 100)
-            : 0,
-        timeTakenSec: attempt.timeTakenSec,
-        submittedAt: attempt.submittedAt ?? new Date().toISOString(),
-        attemptId: attempt.id,
-      });
-      targetRoom.entries.sort((a, b) => b.score - a.score || a.timeTakenSec - b.timeTakenSec);
-      localRepo.writeDb(updatedDb);
-    }
-  }
+  const updatedRoom = await repo.addExamRoomEntry(roomCode, {
+    userId: user.id,
+    nickname: user.nickname || user.fullName || "Learner",
+    score: attempt.totalScore,
+    totalMarks: attempt.totalMarks,
+    accuracyPct:
+      attempt.totalMarks > 0
+        ? Math.round((attempt.totalScore / attempt.totalMarks) * 100)
+        : 0,
+    timeTakenSec: attempt.timeTakenSec,
+    submittedAt: attempt.submittedAt ?? new Date().toISOString(),
+    attemptId: attempt.id,
+  });
 
   return NextResponse.json({
     ok: true,
     attempt,
-    room: targetRoom ?? room,
+    room: updatedRoom ?? room,
     profile,
   });
 }

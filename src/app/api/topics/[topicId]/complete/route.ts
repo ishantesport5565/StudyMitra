@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { GAMIFICATION_CONFIG } from "../../../../../../config/plans.config";
 import { getSessionUser } from "@/lib/auth/session";
@@ -22,7 +23,7 @@ export async function POST(
   );
 
   await repo.upsertProgress({
-    id: existingProgress?.id ?? `pr_${topicId}`,
+    id: existingProgress?.id ?? crypto.randomUUID(),
     userId: user.id,
     subjectId: topic.subjectId,
     topicId,

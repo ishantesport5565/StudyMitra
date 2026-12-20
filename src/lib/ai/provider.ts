@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import type { z } from "zod";
 import type { Language, QuestionItem, TopicContent } from "@/lib/types";
 import type {
@@ -101,8 +102,8 @@ export function mapGeneratedQuestionsToItems(
   generated: GeneratedQuestionPayload[],
   meta: { topicId: string; subjectId: string; userId: string; language: Language }
 ): QuestionItem[] {
-  return generated.map((q, idx) => ({
-    id: `q_${meta.topicId}_${meta.language}_${Date.now()}_${idx}`,
+  return generated.map((q) => ({
+    id: crypto.randomUUID(),
     topicId: meta.topicId,
     subjectId: meta.subjectId,
     userId: meta.userId,

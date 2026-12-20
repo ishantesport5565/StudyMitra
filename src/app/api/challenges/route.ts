@@ -3,7 +3,6 @@ import { z } from "zod";
 import { GAMIFICATION_CONFIG } from "../../../../config/plans.config";
 import { getSessionUser } from "@/lib/auth/session";
 import { getAIProvider } from "@/lib/ai/provider";
-import { localRepo } from "@/lib/data/local-repo";
 import { repo } from "@/lib/data/repository";
 import { checkDailyAiQuota } from "@/lib/security/quotas";
 import type { Language } from "@/lib/types";
@@ -29,19 +28,7 @@ export async function GET(req: Request) {
   const timedPool = objective.slice(0, 12);
 
   // Opt-in nickname-only leaderboard
-  const db = localRepo.readDb();
-  const leaderboard = db.profiles
-    .filter((p) => p.leaderboardOptIn)
-    .sort((a, b) => b.xp - a.xp)
-    .slice(0, 10)
-    .map((p, idx) => ({
-      rank: idx + 1,
-      nickname: p.nickname || "Learner",
-      xp: p.xp,
-      level: p.level,
-      streakDays: p.streakDays,
-      isMe: p.id === user.id,
-    }));
+  const leaderboard = await repo.getGlobalLeaderboard(user.id, 10);
 
   // Build "Fix the Mistake" cards from topic or default knowledge
   const fixMistakeItems = [

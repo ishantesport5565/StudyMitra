@@ -1,5 +1,4 @@
 import { DEFAULT_PLANS, type PlanLimits } from "../../../config/plans.config";
-import { localRepo } from "../data/local-repo";
 import { repo } from "../data/repository";
 import type { UserProfile } from "../types";
 
@@ -20,7 +19,6 @@ export async function getUserPlanLimits(user: UserProfile): Promise<PlanLimits> 
 export async function checkSubjectQuota(user: UserProfile): Promise<QuotaCheckResult> {
   const limits = await getUserPlanLimits(user);
   const subjects = await repo.getSubjects(user.id);
-  // Demo subject does not block the Free plan's 1 custom subject allowance
   const customSubjectsCount = subjects.filter((s) => !s.isDemo).length;
 
   if (customSubjectsCount >= limits.maxSubjects) {
@@ -36,12 +34,11 @@ export async function checkSubjectQuota(user: UserProfile): Promise<QuotaCheckRe
 }
 
 export async function checkMonthlyUploadQuota(user: UserProfile, incomingFilesCount = 1): Promise<QuotaCheckResult> {
-  const limits = await getUserPlanLimits(user);
-  const db = localRepo.readDb();
-  const monthPrefix = new Date().toISOString().slice(0, 7);
-  const used = db.documents.filter(
-    (d) => d.userId === user.id && d.createdAt.startsWith(monthPrefix)
-  ).length;
+  const [limits, counts] = await Promise.all([
+    getUserPlanLimits(user),
+    repo.getQuotaCounts(user.id),
+  ]);
+  const used = counts.monthlyUploads;
 
   if (used + incomingFilesCount > limits.monthlyUploads) {
     return {
@@ -56,12 +53,11 @@ export async function checkMonthlyUploadQuota(user: UserProfile, incomingFilesCo
 }
 
 export async function checkDailyAiQuota(user: UserProfile): Promise<QuotaCheckResult> {
-  const limits = await getUserPlanLimits(user);
-  const db = localRepo.readDb();
-  const today = new Date().toISOString().slice(0, 10);
-  const used = db.usageLogs.filter(
-    (u) => u.userId === user.id && u.createdAt.startsWith(today)
-  ).length;
+  const [limits, counts] = await Promise.all([
+    getUserPlanLimits(user),
+    repo.getQuotaCounts(user.id),
+  ]);
+  const used = counts.dailyAiCalls;
 
   if (used >= limits.dailyAiCalls) {
     return {
@@ -76,12 +72,11 @@ export async function checkDailyAiQuota(user: UserProfile): Promise<QuotaCheckRe
 }
 
 export async function checkMonthlyExamQuota(user: UserProfile): Promise<QuotaCheckResult> {
-  const limits = await getUserPlanLimits(user);
-  const db = localRepo.readDb();
-  const monthPrefix = new Date().toISOString().slice(0, 7);
-  const used = db.exams.filter(
-    (e) => e.userId === user.id && e.createdAt.startsWith(monthPrefix)
-  ).length;
+  const [limits, counts] = await Promise.all([
+    getUserPlanLimits(user),
+    repo.getQuotaCounts(user.id),
+  ]);
+  const used = counts.monthlyExams;
 
   if (used >= limits.monthlyExams) {
     return {

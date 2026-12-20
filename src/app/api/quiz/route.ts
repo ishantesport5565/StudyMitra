@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { GAMIFICATION_CONFIG } from "../../../../config/plans.config";
@@ -173,7 +174,7 @@ export async function POST(req: Request) {
 
   const d = parsed.data;
   const attempt = await repo.saveQuizAttempt({
-    id: `qa_${Date.now()}`,
+    id: crypto.randomUUID(),
     userId: user.id,
     topicId: d.topicId,
     subjectId: d.subjectId,

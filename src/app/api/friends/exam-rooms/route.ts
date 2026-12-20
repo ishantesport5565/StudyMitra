@@ -4,7 +4,6 @@ import { z } from "zod";
 import { EXAM_BLUEPRINTS } from "../../../../../config/plans.config";
 import { getSessionUser } from "@/lib/auth/session";
 import { getAIProvider, mapGeneratedQuestionsToItems } from "@/lib/ai/provider";
-import { localRepo } from "@/lib/data/local-repo";
 import { repo } from "@/lib/data/repository";
 import { assembleExamPaper } from "@/lib/exam/question-assembly";
 import { checkDailyAiQuota } from "@/lib/security/quotas";
@@ -25,18 +24,16 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const code = url.searchParams.get("code")?.trim().toUpperCase();
-  const db = localRepo.readDb();
-  const rooms = db.examRooms ?? [];
-
   if (code) {
-    const match = rooms.find((r) => r.roomCode.toUpperCase() === code);
+    const match = await repo.getExamRoomByCode(code);
     if (!match) {
       return NextResponse.json({ error: `Exam Room "${code}" not found` }, { status: 404 });
     }
     return NextResponse.json({ room: match });
   }
 
-  return NextResponse.json({ examRooms: rooms.slice(0, 20) });
+  const hub = await repo.getFriendsHubData(user);
+  return NextResponse.json({ examRooms: hub.examRooms });
 }
 
 export async function POST(req: Request) {
@@ -58,11 +55,10 @@ export async function POST(req: Request) {
     if (!paper) {
       return NextResponse.json({ error: "Exam paper not found" }, { status: 404 });
     }
-    const subjects = await repo.getSubjects(user.id);
-    subjectTitle = subjects.find((s) => s.id === paper?.subjectId)?.title ?? subjectTitle;
+    const subj = await repo.getSubjectById(user.id, paper.subjectId);
+    subjectTitle = subj?.title ?? subjectTitle;
   } else if (d.subjectId) {
-    const subjects = await repo.getSubjects(user.id);
-    const subj = subjects.find((s) => s.id === d.subjectId);
+    const subj = await repo.getSubjectById(user.id, d.subjectId);
     if (!subj) {
       return NextResponse.json({ error: "Subject not found" }, { status: 404 });
     }
@@ -105,7 +101,7 @@ export async function POST(req: Request) {
     }
 
     const bank = await repo.getQuestions(user.id, { subjectId: d.subjectId, language: lang });
-    const examId = `exam_room_${Date.now()}_${crypto.randomBytes(2).toString("hex")}`;
+    const examId = crypto.randomUUID();
     paper = assembleExamPaper({
       examId,
       userId: user.id,
@@ -125,10 +121,8 @@ export async function POST(req: Request) {
   }
 
   const roomCode = `EX-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
-  const db = localRepo.readDb();
-  const hostAttempt = db.examAttempts.find(
-    (a) => a.examId === paper!.id && a.userId === user.id
-  );
+  const attempts = await repo.getExamAttempts(user.id, paper.subjectId);
+  const hostAttempt = attempts.find((a) => a.examId === paper!.id);
 
   const entries = hostAttempt
     ? [
@@ -149,7 +143,7 @@ export async function POST(req: Request) {
     : [];
 
   const room: ExamRoom = {
-    id: `room_${Date.now()}`,
+    id: crypto.randomUUID(),
     roomCode,
     title: d.title || `${subjectTitle} — ${paper.totalMarks}-Mark Friend Battle`,
     hostUserId: user.id,
@@ -161,10 +155,7 @@ export async function POST(req: Request) {
     createdAt: new Date().toISOString(),
   };
 
-  const list = db.examRooms ?? [];
-  list.unshift(room);
-  db.examRooms = list.slice(0, 100);
-  localRepo.writeDb(db);
+  await repo.createExamRoom(room);
 
   return NextResponse.json(
     {

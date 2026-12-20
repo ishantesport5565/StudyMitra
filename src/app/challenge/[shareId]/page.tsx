@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { BookOpenCheck } from "lucide-react";
-import { localRepo } from "@/lib/data/local-repo";
+import { repo } from "@/lib/data/repository";
 import { SharedChallengeClient } from "@/components/challenge/SharedChallengeClient";
 import { APP_CONFIG } from "../../../../config/app.config";
 
@@ -9,8 +9,7 @@ export default async function PublicChallengePage(context: {
   params: Promise<{ shareId: string }>;
 }) {
   const { shareId } = await context.params;
-  const db = localRepo.readDb();
-  const challenge = (db.sharedChallenges ?? []).find((c) => c.id === shareId);
+  const challenge = await repo.getSharedChallenge(shareId);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">

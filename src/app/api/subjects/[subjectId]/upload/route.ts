@@ -1,7 +1,8 @@
+import crypto from "node:crypto";
 import { NextResponse, after } from "next/server";
 import { APP_CONFIG } from "../../../../../../config/app.config";
 import { getSessionUser } from "@/lib/auth/session";
-import { localRepo } from "@/lib/data/local-repo";
+import { repo } from "@/lib/data/repository";
 import { processDocumentJob } from "@/lib/pipeline/ingest";
 import { checkDailyAiQuota, checkMonthlyUploadQuota } from "@/lib/security/quotas";
 import { checkRateLimit } from "@/lib/security/rate-limit";
@@ -24,7 +25,7 @@ export async function POST(
   }
 
   const { subjectId } = await context.params;
-  const subject = localRepo.getSubjectById(user.id, subjectId);
+  const subject = await repo.getSubjectById(user.id, subjectId);
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
 
   const formData = await req.formData().catch(() => null);
@@ -65,9 +66,14 @@ export async function POST(
       return NextResponse.json({ error: validation.error }, { status: 400 });
     }
 
-    const docId = `doc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const docId = crypto.randomUUID();
     const storagePath = `${user.id}/${subjectId}/${docId}_${validation.sanitizedName}`;
-    localRepo.saveUploadedFile(storagePath, buffer);
+    await repo.uploadPrivateFile(
+      "study-materials",
+      storagePath,
+      buffer,
+      file.type || "application/octet-stream"
+    );
 
     savedDocs.push({
       id: docId,
@@ -85,7 +91,7 @@ export async function POST(
   }
 
   const job: DocumentJob = {
-    id: `job_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    id: crypto.randomUUID(),
     userId: user.id,
     subjectId,
     documentIds: savedDocs.map((d) => d.id),
@@ -95,12 +101,8 @@ export async function POST(
     startedAt: new Date().toISOString(),
   };
 
-  const db = localRepo.readDb();
-  db.documents.unshift(...savedDocs);
-  db.documentJobs.unshift(job);
-  localRepo.writeDb(db);
+  await repo.createDocumentsAndJob(savedDocs, job);
 
-  // Run background ingestion asynchronously via Next.js after()
   after(async () => {
     await processDocumentJob(job.id);
   });

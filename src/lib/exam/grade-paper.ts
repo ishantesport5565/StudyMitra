@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { GAMIFICATION_CONFIG } from "../../../config/plans.config";
 import { getAIProvider } from "@/lib/ai/provider";
 import { repo } from "@/lib/data/repository";
@@ -79,12 +80,19 @@ export async function gradeExamPaperSubmission(params: {
     await Promise.all(
       batch.map(async ({ idx, sectionCode, q, submitted }) => {
         let handwrittenImage: { buffer: Buffer; mimeType: string } | undefined;
+        let storedSheetPath: string | undefined;
         if (submitted.imageBase64 && submitted.imageMimeType) {
           const cleanB64 = submitted.imageBase64.replace(/^data:[^;]+;base64,/, "");
+          const buf = Buffer.from(cleanB64, "base64");
           handwrittenImage = {
-            buffer: Buffer.from(cleanB64, "base64"),
+            buffer: buf,
             mimeType: submitted.imageMimeType,
           };
+          const ext = submitted.imageMimeType.includes("png") ? "png" : "jpg";
+          storedSheetPath = `${user.id}/${paper.id}/${q.id}.${ext}`;
+          await repo
+            .uploadPrivateFile("answer-sheets", storedSheetPath, buf, submitted.imageMimeType)
+            .catch(() => {});
         }
 
         const { data, usage } = await ai.gradeWrittenAnswer({
@@ -109,7 +117,7 @@ export async function gradeExamPaperSubmission(params: {
           topicId: q.topicId,
           maxMarks: q.marks,
           studentAnswerText: submitted.text,
-          handwrittenImageBase64: submitted.imageBase64 ? "[uploaded]" : undefined,
+          handwrittenImageBase64: storedSheetPath ?? (submitted.imageBase64 ? "[uploaded]" : undefined),
           marksAwarded: data.marksAwarded,
           whatWasGood: data.whatWasGood,
           whatWasMissing: data.whatWasMissing,
@@ -133,7 +141,7 @@ export async function gradeExamPaperSubmission(params: {
   const analytics = computeExamAnalytics(paper, gradedAnswers, topics);
 
   const attempt: ExamAttempt = {
-    id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    id: crypto.randomUUID(),
     examId: paper.id,
     userId: user.id,
     subjectId: paper.subjectId,
@@ -158,7 +166,7 @@ export async function gradeExamPaperSubmission(params: {
     const pct = tb.max > 0 ? Math.round((tb.scored / tb.max) * 100) : 0;
     const prev = existingProgress.find((p) => p.topicId === tb.topicId);
     await repo.upsertProgress({
-      id: prev?.id ?? `pr_${tb.topicId}`,
+      id: prev?.id ?? crypto.randomUUID(),
       userId: user.id,
       subjectId: paper.subjectId,
       topicId: tb.topicId,

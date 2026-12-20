@@ -29,7 +29,7 @@ test.describe("Phase 5 — Quick Exam Mode (20-Mark Topic & 80-Mark Full Syllabu
     await expect(page.getByText("6 × 1 = 6 marks")).toBeVisible();
     await page.getByTestId("launch-exam-btn").click();
 
-    await page.waitForURL(/\/exams\/exam_/);
+    await page.waitForURL(/\/exams\/(?!new)[a-zA-Z0-9-]+/);
     await expect(page.getByTestId("live-exam-runner")).toBeVisible();
     await expect(page.getByText("Question Palette (20 Marks)")).toBeVisible();
 
@@ -60,7 +60,7 @@ test.describe("Phase 5 — Quick Exam Mode (20-Mark Topic & 80-Mark Full Syllabu
     await expect(page.getByText(/20 × 1 = 20 marks/)).toBeVisible();
     await page.getByTestId("launch-exam-btn").click();
 
-    await page.waitForURL(/\/exams\/exam_/);
+    await page.waitForURL(/\/exams\/(?!new)[a-zA-Z0-9-]+/);
     await expect(page.getByText("Question Palette (80 Marks)")).toBeVisible();
     await expect(page.getByText("Full Syllabus Exam (80 Marks)")).toBeVisible();
 

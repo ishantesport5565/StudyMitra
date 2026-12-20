@@ -1,15 +1,7 @@
+import crypto from "node:crypto";
 import { getAIProvider } from "../ai/provider";
-import { localRepo } from "../data/local-repo";
 import { repo } from "../data/repository";
-import type { Chapter, DocumentJob, DocumentPage, JobStage, Topic } from "../types";
-
-function updateJob(jobId: string, patch: Partial<DocumentJob>) {
-  const db = localRepo.readDb();
-  const idx = db.documentJobs.findIndex((j) => j.id === jobId);
-  if (idx < 0) return;
-  db.documentJobs[idx] = { ...db.documentJobs[idx], ...patch };
-  localRepo.writeDb(db);
-}
+import type { Chapter, DocumentPage, JobStage, Topic } from "../types";
 
 const STAGE_PROGRESS: Record<JobStage, { pct: number; msg: string }> = {
   queued: { pct: 5, msg: "Queued for processing..." },
@@ -22,16 +14,18 @@ const STAGE_PROGRESS: Record<JobStage, { pct: number; msg: string }> = {
 };
 
 export async function processDocumentJob(jobId: string): Promise<void> {
-  const db = localRepo.readDb();
-  const job = db.documentJobs.find((j) => j.id === jobId);
+  const job = await repo.getJobByIdSystem(jobId);
   if (!job) return;
 
-  const subject = db.subjects.find((s) => s.id === job.subjectId && s.userId === job.userId);
-  const profile = db.profiles.find((p) => p.id === job.userId);
-  const docs = db.documents.filter((d) => job.documentIds.includes(d.id) && d.userId === job.userId);
+  const [subject, profile, allDocs] = await Promise.all([
+    repo.getSubjectById(job.userId, job.subjectId),
+    repo.getProfile(job.userId),
+    repo.getDocuments(job.userId, job.subjectId),
+  ]);
+  const docs = allDocs.filter((d) => job.documentIds.includes(d.id));
 
   if (!subject || docs.length === 0) {
-    updateJob(jobId, {
+    await repo.updateJob(jobId, {
       stage: "failed",
       progressPct: 0,
       errorMessage: "Subject or uploaded documents could not be located.",
@@ -40,15 +34,21 @@ export async function processDocumentJob(jobId: string): Promise<void> {
   }
 
   try {
-    updateJob(jobId, { stage: "reading", progressPct: STAGE_PROGRESS.reading.pct, message: STAGE_PROGRESS.reading.msg });
-
-    const filesForAi = docs.map((d) => {
-      const buffer = localRepo.readUploadedFile(d.storagePath);
-      if (!buffer) throw new Error(`Missing stored file for "${d.fileName}"`);
-      return { fileName: d.fileName, mimeType: d.mimeType, buffer };
+    await repo.updateJob(jobId, {
+      stage: "reading",
+      progressPct: STAGE_PROGRESS.reading.pct,
+      message: STAGE_PROGRESS.reading.msg,
     });
 
-    updateJob(jobId, {
+    const filesForAi = await Promise.all(
+      docs.map(async (d) => {
+        const buffer = await repo.downloadPrivateFile("study-materials", d.storagePath);
+        if (!buffer) throw new Error(`Missing stored file for "${d.fileName}"`);
+        return { fileName: d.fileName, mimeType: d.mimeType, buffer };
+      })
+    );
+
+    await repo.updateJob(jobId, {
       stage: "understanding",
       progressPct: STAGE_PROGRESS.understanding.pct,
       message: STAGE_PROGRESS.understanding.msg,
@@ -62,18 +62,16 @@ export async function processDocumentJob(jobId: string): Promise<void> {
       userId: job.userId,
     });
 
-    updateJob(jobId, {
+    await repo.updateJob(jobId, {
       stage: "structuring",
       progressPct: STAGE_PROGRESS.structuring.pct,
       message: STAGE_PROGRESS.structuring.msg,
     });
 
-    const freshDb = localRepo.readDb();
-    // Mark documents ready and save extracted pages
     const pageRecords: DocumentPage[] = data.pages.map((p, idx) => {
       const ownerDoc = docs[idx % docs.length];
       return {
-        id: `dp_${Date.now()}_${idx}`,
+        id: crypto.randomUUID(),
         documentId: ownerDoc.id,
         userId: job.userId,
         pageNumber: p.pageNumber,
@@ -83,36 +81,21 @@ export async function processDocumentJob(jobId: string): Promise<void> {
         languageDetected: p.languageDetected,
       };
     });
-    freshDb.documentPages.push(...pageRecords);
 
-    for (const d of docs) {
-      const docIdx = freshDb.documents.findIndex((x) => x.id === d.id);
-      if (docIdx >= 0) {
-        freshDb.documents[docIdx].status = "ready";
-        freshDb.documents[docIdx].pageCount = Math.max(
-          1,
-          pageRecords.filter((p) => p.documentId === d.id).length
-        );
-      }
-    }
-
-    updateJob(jobId, {
+    await repo.updateJob(jobId, {
       stage: "preparing",
       progressPct: STAGE_PROGRESS.preparing.pct,
       message: STAGE_PROGRESS.preparing.msg,
     });
 
-    // Append new chapters & topics cleanly after existing ones
-    const existingChapters = freshDb.chapters.filter(
-      (c) => c.subjectId === subject.id && c.userId === job.userId
-    );
+    const { chapters: existingChapters } = await repo.getSyllabus(job.userId, subject.id);
     let chapterOrder = existingChapters.length;
 
     const newChapters: Chapter[] = [];
     const newTopics: Topic[] = [];
 
     for (const ch of data.chapters) {
-      const chId = `ch_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const chId = crypto.randomUUID();
       newChapters.push({
         id: chId,
         subjectId: subject.id,
@@ -124,7 +107,7 @@ export async function processDocumentJob(jobId: string): Promise<void> {
 
       ch.topics.forEach((tp, tIdx) => {
         newTopics.push({
-          id: `top_${Date.now()}_${Math.random().toString(36).slice(2, 7)}_${tIdx}`,
+          id: crypto.randomUUID(),
           chapterId: chId,
           subjectId: subject.id,
           userId: job.userId,
@@ -138,9 +121,14 @@ export async function processDocumentJob(jobId: string): Promise<void> {
       });
     }
 
-    freshDb.chapters.push(...newChapters);
-    freshDb.topics.push(...newTopics);
-    localRepo.writeDb(freshDb);
+    await repo.completeIngestion({
+      userId: job.userId,
+      subjectId: subject.id,
+      docs,
+      pages: pageRecords,
+      chapters: newChapters,
+      topics: newTopics,
+    });
 
     await repo.logUsage({
       userId: job.userId,
@@ -151,7 +139,7 @@ export async function processDocumentJob(jobId: string): Promise<void> {
       estimatedCostInr: usage.estimatedCostInr,
     });
 
-    updateJob(jobId, {
+    await repo.updateJob(jobId, {
       stage: "completed",
       progressPct: 100,
       message: `Prepared ${newChapters.length} chapter(s) and ${newTopics.length} topic(s).`,
@@ -159,16 +147,11 @@ export async function processDocumentJob(jobId: string): Promise<void> {
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Could not process document";
-    const errDb = localRepo.readDb();
-    for (const d of docs) {
-      const idx = errDb.documents.findIndex((x) => x.id === d.id);
-      if (idx >= 0) {
-        errDb.documents[idx].status = "failed";
-        errDb.documents[idx].errorMessage = msg;
-      }
-    }
-    localRepo.writeDb(errDb);
-    updateJob(jobId, {
+    await repo.failDocuments(
+      docs.map((d) => d.id),
+      msg
+    );
+    await repo.updateJob(jobId, {
       stage: "failed",
       progressPct: 0,
       errorMessage: msg,

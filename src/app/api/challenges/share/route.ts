@@ -2,7 +2,8 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/session";
-import { localRepo, type SharedChallenge } from "@/lib/data/local-repo";
+import { type SharedChallenge } from "@/lib/data/local-repo";
+import { repo } from "@/lib/data/repository";
 import type { QuestionItem } from "@/lib/types";
 
 const shareQuestionSchema = z.object({
@@ -39,8 +40,9 @@ export async function POST(req: Request) {
   }
 
   const id = crypto.randomBytes(5).toString("hex");
-  const entry: SharedChallenge = {
+  const entry: SharedChallenge & { creatorUserId?: string } = {
     id,
+    creatorUserId: user.id,
     creatorNickname: user.nickname || user.fullName || "StudyMitra Learner",
     creatorScore: parsed.data.creatorScore,
     totalQuestions: parsed.data.totalQuestions,
@@ -57,11 +59,7 @@ export async function POST(req: Request) {
     createdAt: new Date().toISOString(),
   };
 
-  const db = localRepo.readDb();
-  const list = db.sharedChallenges ?? [];
-  list.unshift(entry);
-  db.sharedChallenges = list.slice(0, 200);
-  localRepo.writeDb(db);
+  await repo.createSharedChallenge(entry);
 
   return NextResponse.json({
     id,
@@ -77,8 +75,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Missing challenge id" }, { status: 400 });
   }
 
-  const db = localRepo.readDb();
-  const found = (db.sharedChallenges ?? []).find((c) => c.id === id);
+  const found = await repo.getSharedChallenge(id);
   if (!found) {
     return NextResponse.json({ error: "Challenge not found or expired" }, { status: 404 });
   }

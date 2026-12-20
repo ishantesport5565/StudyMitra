@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { EXAM_BLUEPRINTS } from "../../../../config/plans.config";
@@ -108,7 +109,7 @@ export async function POST(req: Request) {
     });
   }
 
-  const examId = `exam_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const examId = crypto.randomUUID();
   const paper = assembleExamPaper({
     examId,
     userId: user.id,

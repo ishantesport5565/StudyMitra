@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { GAMIFICATION_CONFIG } from "../../../../config/plans.config";
@@ -36,7 +37,7 @@ export async function POST(req: Request) {
   const stars: 1 | 2 | 3 = ratio >= 0.85 ? 3 : ratio >= 0.5 ? 2 : 1;
 
   const session = await repo.saveGameSession({
-    id: `gs_${Date.now()}`,
+    id: crypto.randomUUID(),
     userId: user.id,
     topicId: d.topicId,
     subjectId: d.subjectId,
@@ -58,7 +59,7 @@ export async function POST(req: Request) {
     ).slice(0, 12);
 
     await repo.upsertProgress({
-      id: existing?.id ?? `pr_${d.topicId}`,
+      id: existing?.id ?? crypto.randomUUID(),
       userId: user.id,
       subjectId: d.subjectId,
       topicId: d.topicId,
