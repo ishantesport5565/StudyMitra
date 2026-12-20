@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Mail, Phone, Sparkles, ArrowRight } from "lucide-react";
+import { Mail, Phone, Sparkles, ArrowRight, RotateCcw } from "lucide-react";
 import { APP_CONFIG } from "../../../config/app.config";
 import { createBrowserSupabaseClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -12,10 +12,22 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useApp } from "@/components/providers/AppProviders";
 
-function getSafeNextPath(): string | null {
-  if (typeof window === "undefined") return null;
-  const next = new URLSearchParams(window.location.search).get("next");
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : null;
+function normalizeIndianPhone(raw: string): { ok: boolean; e164: string; error?: string } {
+  const cleaned = raw.replace(/[\s()-]/g, "");
+  if (/^\d{10}$/.test(cleaned)) {
+    return { ok: true, e164: `+91${cleaned}` };
+  }
+  if (/^91\d{10}$/.test(cleaned)) {
+    return { ok: true, e164: `+${cleaned}` };
+  }
+  if (/^\+[1-9]\d{7,14}$/.test(cleaned)) {
+    return { ok: true, e164: cleaned };
+  }
+  return {
+    ok: false,
+    e164: cleaned,
+    error: "Enter a valid 10-digit Indian mobile number or international format (e.g. +919876543210).",
+  };
 }
 
 export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
@@ -23,35 +35,60 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
   const { toast } = useApp();
   const liveSupabase = isSupabaseConfigured();
 
+  const [nextPath, setNextPath] = useState<string | null>(null);
   const [authTab, setAuthTab] = useState<"email" | "phone">("email");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const [sentTarget, setSentTarget] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [loading, setLoading] = useState(false);
 
-  async function handleDemoContinue(customEmail?: string) {
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const rawNext = params.get("next");
+    if (rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")) {
+      setNextPath(rawNext);
+    }
+    if (params.get("error") === "auth_callback_failed") {
+      toast("Sign-in session expired or cancelled. Please try again.", "error");
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const id = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(id);
+  }, [resendCooldown]);
+
+  function routeAfterAuth(onboardingCompleted: boolean) {
+    if (!onboardingCompleted) {
+      router.push(nextPath ? `/onboarding?next=${encodeURIComponent(nextPath)}` : "/onboarding");
+    } else {
+      router.push(nextPath || "/dashboard");
+    }
+    router.refresh();
+  }
+
+  async function handleDemoContinue(opts?: { email?: string; phone?: string }) {
     setLoading(true);
     try {
       const res = await fetch("/api/auth/demo", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: customEmail || undefined,
-          fullName: fullName || undefined,
-          onboardingCompleted: mode === "login" && !customEmail,
+          email: opts?.email || undefined,
+          phone: opts?.phone || undefined,
+          fullName: fullName.trim() || undefined,
+          onboardingCompleted: mode === "login" && !opts?.email && !opts?.phone,
         }),
       });
-      if (!res.ok) throw new Error("Failed");
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Failed");
       toast("Signed in! Let's start studying.", "success");
-      const safeNext = getSafeNextPath();
-      if (mode === "signup" || customEmail) {
-        router.push(safeNext ? `/onboarding?next=${encodeURIComponent(safeNext)}` : "/onboarding");
-      } else {
-        router.push(safeNext || "/dashboard");
-      }
-      router.refresh();
+      routeAfterAuth(Boolean(json.profile?.onboardingCompleted));
     } catch {
       toast("Could not start session. Please try again.", "error");
     } finally {
@@ -67,15 +104,12 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
     setLoading(true);
     try {
       const supa = createBrowserSupabaseClient();
-      const safeNext = getSafeNextPath();
-      const redirectTo = safeNext
-        ? `${window.location.origin}/onboarding?next=${encodeURIComponent(safeNext)}`
-        : `${window.location.origin}/onboarding`;
+      const callbackUrl = nextPath
+        ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`
+        : `${window.location.origin}/auth/callback`;
       const { error } = await supa.auth.signInWithOAuth({
         provider: "google",
-        options: {
-          redirectTo,
-        },
+        options: { redirectTo: callbackUrl },
       });
       if (error) throw error;
     } catch (e) {
@@ -84,52 +118,127 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
     }
   }
 
-  async function handleSendOtp(e: React.FormEvent) {
-    e.preventDefault();
-    if (!liveSupabase) {
-      // In local/demo sandbox mode, sign in directly or simulate OTP step cleanly
-      if (!otpSent) {
-        setOtpSent(true);
-        toast("Local Sandbox Mode: enter any 6-digit code (e.g. 123456) to continue.", "info");
-        return;
+  async function sendOtpRequest() {
+    if (authTab === "email") {
+      const trimmedEmail = email.trim();
+      if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+        toast("Please enter a valid email address.", "error");
+        return false;
       }
-      await handleDemoContinue(authTab === "email" ? email || "student@studymitra.example" : `${phone}@phone.studymitra.example`);
-      return;
+      if (!liveSupabase) {
+        setSentTarget(trimmedEmail);
+        setOtpSent(true);
+        setResendCooldown(15);
+        toast("Sandbox OTP ready — enter 123456 to sign in.", "info");
+        return true;
+      }
+      const supa = createBrowserSupabaseClient();
+      const { error } = await supa.auth.signInWithOtp({
+        email: trimmedEmail,
+        options: {
+          emailRedirectTo: nextPath
+            ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`
+            : `${window.location.origin}/auth/callback`,
+          data: { full_name: fullName.trim() || "Student" },
+        },
+      });
+      if (error) throw error;
+      setSentTarget(trimmedEmail);
+      setOtpSent(true);
+      setResendCooldown(30);
+      toast(`OTP sent to ${trimmedEmail}! Check your inbox or spam folder.`, "success");
+      return true;
     }
 
+    const phoneCheck = normalizeIndianPhone(phone);
+    if (!phoneCheck.ok) {
+      toast(phoneCheck.error || "Invalid phone number", "error");
+      return false;
+    }
+    setPhone(phoneCheck.e164);
+
+    if (!liveSupabase) {
+      setSentTarget(phoneCheck.e164);
+      setOtpSent(true);
+      setResendCooldown(15);
+      toast("Sandbox SMS OTP ready — enter 123456 to sign in.", "info");
+      return true;
+    }
+
+    const supa = createBrowserSupabaseClient();
+    const { error } = await supa.auth.signInWithOtp({
+      phone: phoneCheck.e164,
+      options: { data: { full_name: fullName.trim() || "Student" } },
+    });
+    if (error) throw error;
+    setSentTarget(phoneCheck.e164);
+    setOtpSent(true);
+    setResendCooldown(30);
+    toast(`SMS OTP sent to ${phoneCheck.e164}!`, "success");
+    return true;
+  }
+
+  async function handleFormSubmit(e: React.FormEvent) {
+    e.preventDefault();
     setLoading(true);
     try {
-      const supa = createBrowserSupabaseClient();
       if (!otpSent) {
-        if (authTab === "email") {
-          const { error } = await supa.auth.signInWithOtp({
-            email,
-            options: { data: { full_name: fullName || "Student" } },
-          });
-          if (error) throw error;
-        } else {
-          const { error } = await supa.auth.signInWithOtp({ phone });
-          if (error) throw error;
-        }
-        setOtpSent(true);
-        toast("OTP sent! Check your inbox or SMS.", "success");
-      } else {
-        if (authTab === "email") {
-          const { error } = await supa.auth.verifyOtp({ email, token: otp, type: "email" });
-          if (error) throw error;
-        } else {
-          const { error } = await supa.auth.verifyOtp({ phone, token: otp, type: "sms" });
-          if (error) throw error;
-        }
-        const safeNext = getSafeNextPath();
-        router.push(safeNext ? `/onboarding?next=${encodeURIComponent(safeNext)}` : "/onboarding");
-        router.refresh();
+        await sendOtpRequest();
+        return;
       }
+
+      const cleanOtp = otp.trim();
+      if (!/^\d{6}$/.test(cleanOtp)) {
+        toast("Please enter a valid 6-digit numeric OTP code.", "error");
+        return;
+      }
+
+      if (!liveSupabase) {
+        if (cleanOtp !== "123456") {
+          toast("In Local Sandbox Mode, enter test OTP 123456 to verify.", "error");
+          return;
+        }
+        await handleDemoContinue(
+          authTab === "email"
+            ? { email: sentTarget || email.trim() }
+            : { phone: sentTarget || normalizeIndianPhone(phone).e164 }
+        );
+        return;
+      }
+
+      const supa = createBrowserSupabaseClient();
+      if (authTab === "email") {
+        const { error } = await supa.auth.verifyOtp({
+          email: sentTarget || email.trim(),
+          token: cleanOtp,
+          type: "email",
+        });
+        if (error) throw error;
+      } else {
+        const { error } = await supa.auth.verifyOtp({
+          phone: sentTarget || normalizeIndianPhone(phone).e164,
+          token: cleanOtp,
+          type: "sms",
+        });
+        if (error) throw error;
+      }
+
+      // Check existing onboarding state so returning users jump directly to dashboard or invite
+      const profRes = await fetch("/api/profile");
+      const profJson = profRes.ok ? await profRes.json().catch(() => ({})) : {};
+      toast("Verified! Welcome to StudyMitra AI.", "success");
+      routeAfterAuth(Boolean(profJson.profile?.onboardingCompleted));
     } catch (err) {
       toast(err instanceof Error ? err.message : "Authentication failed", "error");
     } finally {
       setLoading(false);
     }
+  }
+
+  function resetOtpFlow() {
+    setOtpSent(false);
+    setOtp("");
+    setSentTarget("");
   }
 
   return (
@@ -144,7 +253,7 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
 
         <Card className="p-2 shadow-lg">
           <CardHeader>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <CardTitle>{mode === "login" ? "Welcome back" : "Create your study account"}</CardTitle>
               {!liveSupabase && <Badge variant="warning">Local Demo Mode</Badge>}
             </div>
@@ -173,32 +282,38 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
               <button
                 type="button"
+                data-testid="auth-tab-email"
                 onClick={() => {
                   setAuthTab("email");
-                  setOtpSent(false);
+                  resetOtpFlow();
                 }}
                 className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold cursor-pointer ${
-                  authTab === "email" ? "bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300" : "text-slate-600 dark:text-slate-400"
+                  authTab === "email"
+                    ? "bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300"
+                    : "text-slate-600 dark:text-slate-400"
                 }`}
               >
                 <Mail className="h-3.5 w-3.5" /> Email OTP
               </button>
               <button
                 type="button"
+                data-testid="auth-tab-phone"
                 onClick={() => {
                   setAuthTab("phone");
-                  setOtpSent(false);
+                  resetOtpFlow();
                 }}
                 className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold cursor-pointer ${
-                  authTab === "phone" ? "bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300" : "text-slate-600 dark:text-slate-400"
+                  authTab === "phone"
+                    ? "bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300"
+                    : "text-slate-600 dark:text-slate-400"
                 }`}
               >
                 <Phone className="h-3.5 w-3.5" /> Phone OTP (Optional)
               </button>
             </div>
 
-            <form onSubmit={handleSendOtp} className="space-y-3">
-              {mode === "signup" && (
+            <form onSubmit={handleFormSubmit} className="space-y-3">
+              {mode === "signup" && !otpSent && (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
                     Your Name
@@ -219,6 +334,7 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
                   <Input
                     type="email"
                     required
+                    disabled={otpSent}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="student@example.com"
@@ -227,11 +343,12 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
               ) : (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    Phone Number (with country code)
+                    Phone Number (10 digits or +91...)
                   </label>
                   <Input
                     type="tel"
                     required
+                    disabled={otpSent}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+91 9876543210"
@@ -240,13 +357,51 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
               )}
 
               {otpSent && (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    6-Digit OTP Code
-                  </label>
+                <div className="space-y-2">
+                  <div
+                    data-testid="otp-status-banner"
+                    className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"
+                  >
+                    {liveSupabase ? (
+                      <>
+                        OTP sent to <strong>{sentTarget}</strong>. Check your inbox/SMS.
+                      </>
+                    ) : (
+                      <>
+                        <strong>Sandbox Test Mode:</strong> No real email/SMS sent locally. Enter{" "}
+                        <code className="rounded bg-white/80 px-1 font-bold dark:bg-slate-900">123456</code>{" "}
+                        for <strong>{sentTarget}</strong>.
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      6-Digit OTP Code
+                    </label>
+                    <div className="flex items-center gap-3 text-[11px] font-semibold">
+                      <button
+                        type="button"
+                        onClick={resetOtpFlow}
+                        className="text-slate-500 hover:underline"
+                      >
+                        Change
+                      </button>
+                      <button
+                        type="button"
+                        disabled={resendCooldown > 0 || loading}
+                        onClick={() => void sendOtpRequest()}
+                        className="inline-flex items-center gap-1 text-indigo-600 hover:underline disabled:opacity-50"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        {resendCooldown > 0 ? `Resend (${resendCooldown}s)` : "Resend OTP"}
+                      </button>
+                    </div>
+                  </div>
                   <Input
+                    inputMode="numeric"
+                    maxLength={6}
                     value={otp}
-                    onChange={(e) => setOtp(e.target.value)}
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
                     placeholder="123456"
                     required
                   />
@@ -282,10 +437,7 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
                 <>
                   New here?{" "}
                   <Link
-                    href={(() => {
-                      const next = getSafeNextPath();
-                      return next ? `/signup?next=${encodeURIComponent(next)}` : "/signup";
-                    })()}
+                    href={nextPath ? `/signup?next=${encodeURIComponent(nextPath)}` : "/signup"}
                     className="font-bold text-indigo-600 hover:underline"
                   >
                     Create an account
@@ -295,10 +447,7 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
                 <>
                   Already have an account?{" "}
                   <Link
-                    href={(() => {
-                      const next = getSafeNextPath();
-                      return next ? `/login?next=${encodeURIComponent(next)}` : "/login";
-                    })()}
+                    href={nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : "/login"}
                     className="font-bold text-indigo-600 hover:underline"
                   >
                     Log in

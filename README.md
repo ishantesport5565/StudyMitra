@@ -82,8 +82,8 @@ Students upload subject PDFs or photos of handwritten notes/textbook pages and r
 1. Create a new Supabase project.
 2. Run the migration file in the Supabase SQL Editor (or via Supabase CLI):
    - [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql)
-3. Enable **Google OAuth**, **Email OTP**, and optionally **Phone OTP** under *Authentication → Providers* in Supabase.
-4. Set your redirect URL to `https://your-domain.com/onboarding`.
+3. Enable **Google OAuth**, **Email (OTP)**, and optionally **Phone (SMS via Twilio/MSG91)** under *Authentication → Providers* in Supabase.
+4. Add `https://your-domain.com/auth/callback` and `http://localhost:3000/auth/callback` under *Authentication → URL Configuration → Redirect URLs*.
 5. Run `npm run seed` with Supabase credentials in `.env.local` to populate the `plans` table.
 
 ---
