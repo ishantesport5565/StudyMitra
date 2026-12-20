@@ -91,11 +91,15 @@ Students upload subject PDFs or photos of handwritten notes/textbook pages and r
 ## Deploying to Vercel + Supabase (or AWS Amplify)
 
 ### Vercel + Supabase
-1. Push this repository to GitHub (make sure `.env.local` and `.local-data/` stay gitignored).
-2. Import the GitHub repo in **Vercel**.
-3. Set `NEXT_PUBLIC_DEMO_MODE="false"` and `AI_PROVIDER="gemini"`, plus all Supabase, Gemini, and Razorpay environment variables in Vercel Project Settings.
-4. Deploy! Vercel automatically builds Next.js App Router and handles `after()` background processing.
-5. Configure Razorpay Dashboard webhook URL to `https://your-domain.com/api/webhooks/razorpay` (events: `payment.captured`).
+This repo includes [`vercel.json`](vercel.json) pre-configured for Next.js App Router (`bom1` Mumbai region, `60s` API function timeout for Gemini multimodal PDF/exam routes, and PWA service-worker headers).
+
+1. Go to [vercel.com/new](https://vercel.com/new) and import `ishantesport5565/StudyMitra`.
+2. Framework Preset is auto-detected as **Next.js** (Build Command: `npm run build`, Output Directory: default `.next`).
+3. Add Environment Variables in Vercel Project Settings → Environment Variables:
+   - **Quick Sandbox / Zero-Database Preview:** Leave Supabase blank and set `NEXT_PUBLIC_DEMO_MODE="true"`, `AI_PROVIDER="gemini"`, and `GEMINI_API_KEY="..."` (the app automatically writes demo sandbox state to `/tmp` on Vercel).
+   - **Full Production Mode:** Set `NEXT_PUBLIC_DEMO_MODE="false"`, `NEXT_PUBLIC_APP_URL="https://your-project.vercel.app"`, `AI_PROVIDER="gemini"`, `GEMINI_API_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, plus Razorpay keys (`NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`).
+4. Click **Deploy**! Vercel automatically handles Next.js App Router and `after()` background document jobs.
+5. Configure Razorpay Dashboard webhook URL to `https://your-project.vercel.app/api/webhooks/razorpay` (event: `payment.captured`).
 
 ### Hosting on AWS (AWS Amplify / App Runner)
 - Connect the same GitHub repo to **AWS Amplify Hosting** (SSR Next.js supported out of the box), add the same server environment variables in Amplify Environment Variables, and deploy.

@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type {
   AdminAuditLog,
@@ -73,7 +74,9 @@ export interface LocalDatabase {
   examRooms?: ExamRoom[];
 }
 
-const DATA_DIR = path.join(process.cwd(), ".local-data");
+const DATA_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), "studymitra-local-data")
+  : path.join(process.cwd(), ".local-data");
 const DB_FILE = path.join(DATA_DIR, "studymitra-db.json");
 const FILES_DIR = path.join(DATA_DIR, "uploads");
 
