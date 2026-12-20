@@ -1,36 +1,119 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# StudyMitra AI
 
-## Getting Started
+> Configurable AI Study Companion PWA for Indian school & college students (Class 6 to graduation & competitive exam beginners).
 
-First, run the development server:
+Students upload subject PDFs or photos of handwritten notes/textbook pages and receive simple, grounded topic-wise explanations in **English, हिंदी (Devanagari), or Hinglish**, complete with **Quick Summaries**, **60-second revision cards**, **Adaptive Quizzes**, **Challenges**, **6 Touch Games**, and **20-mark / 80-mark Quick Exams** with AI rubric grading.
+
+---
+
+## Key Features
+
+- **Configurable Brand & Plans:** Brand name, support email, upload limits (`config/app.config.ts`), pricing tiers, quotas, exam blueprints, and XP rules (`config/plans.config.ts`) live in config and the editable Admin Panel — zero hardcoded limits.
+- **3 Native Study Languages:** Global switcher (`English` | `हिंदी` | `Hinglish`) cached independently per `(topic_id, language)` with `Noto Sans Devanagari` + `Plus Jakarta Sans` typography and KaTeX math rendering.
+- **Multimodal AI Pipeline (`lib/ai/provider.ts`):** Built on `@google/genai` (default `gemini-4-hydrogen` / `gemini-3.5-flash-lite` via `AI_MODEL` / `AI_FAST_MODEL`) with Zod structured-output validation + retries, prompt-injection sandboxing, source page citations (`From page X`), and token/cost logging.
+- **6-Tab Topic Workspace:** `Learn` → `Quick Summary` → `Quiz` → `Challenge` → `Game` (6 touch games) → `Quick Exam` (20-mark Topic/Chapter & 80-mark weighted Full Syllabus exams with typed or handwritten photo answer grading).
+- **Freemium + Razorpay Payments:** Free Starter vs Pro Monthly/Yearly enforced on the server, Razorpay UPI/Card checkout + HMAC-SHA256 webhook verification (`/api/webhooks/razorpay`), plus full Test-Mode simulation when keys are absent.
+- **PWA & Offline Support:** Installable Web App Manifest + Service Worker + local caching of previously opened topics and summaries.
+
+---
+
+## Tech Stack
+
+- **Framework:** Next.js 16 (App Router), TypeScript, Tailwind CSS v4
+- **Database, Auth & Storage:** Supabase (PostgreSQL + Row Level Security, Google/Email OTP/Phone OTP Auth, private Storage buckets) + built-in local JSON sandbox mode (`NEXT_PUBLIC_DEMO_MODE="true"`)
+- **AI:** `@google/genai` behind `src/lib/ai/provider.ts`
+- **Payments:** Razorpay SDK + HMAC webhook verification
+- **Testing:** Vitest (unit tests) + Playwright (real Chrome E2E tests)
+
+---
+
+## Local Setup
+
+1. **Install dependencies:**
+   ```bash
+   npm install
+   ```
+
+2. **Configure environment variables:**
+   Copy `.env.example` to `.env.local`:
+   ```bash
+   cp .env.example .env.local
+   ```
+   - For instant local exploration without external keys, keep `NEXT_PUBLIC_DEMO_MODE="true"` and `AI_PROVIDER="fallback"`.
+   - To enable live Gemini multimodal PDF/image processing, set `AI_PROVIDER="gemini"` and `GEMINI_API_KEY="..."`.
+
+3. **Seed demo data (Demo Subject + 3 Plans + 171 localized questions):**
+   ```bash
+   npm run seed
+   ```
+
+4. **Start the development server:**
+   ```bash
+   npm run dev
+   ```
+   Open [http://localhost:3000](http://localhost:3000) and click **Explore Interactive Demo** (or sign in at `/login`).
+
+---
+
+## Environment Variables (`.env.example`)
+
+| Variable | Scope | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_APP_NAME` | Public | Product display name (default: `StudyMitra AI`) |
+| `NEXT_PUBLIC_APP_URL` | Public | Canonical URL (e.g. `https://studymitra.in`) |
+| `NEXT_PUBLIC_SUPPORT_EMAIL` | Public | Displayed in legal & refund pages |
+| `NEXT_PUBLIC_DEMO_MODE` | Public | `"true"` enables local sandbox DB without Supabase |
+| `NEXT_PUBLIC_SUPABASE_URL` | Public | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public | Supabase anon/publishable key |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server | Server-side privileged client for webhooks & admin |
+| `AI_PROVIDER` | Server | `"gemini"` (live) or `"fallback"` (local deterministic) |
+| `GEMINI_API_KEY` | Server | Google AI Studio / Gemini API key (never expose publicly) |
+| `AI_MODEL` | Server | Primary multimodal model (`gemini-4-hydrogen`) |
+| `AI_FAST_MODEL` | Server | Fast question/grading model (`gemini-3.5-flash-lite`) |
+| `NEXT_PUBLIC_RAZORPAY_KEY_ID` | Public | Razorpay key ID (test or live) |
+| `RAZORPAY_KEY_SECRET` | Server | Razorpay order signing secret |
+| `RAZORPAY_WEBHOOK_SECRET` | Server | Razorpay webhook HMAC secret |
+| `ADMIN_EMAILS` | Server | Comma-separated emails granted `/admin` access |
+
+---
+
+## Database Migrations (Supabase)
+
+1. Create a new Supabase project.
+2. Run the migration file in the Supabase SQL Editor (or via Supabase CLI):
+   - [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql)
+3. Enable **Google OAuth**, **Email OTP**, and optionally **Phone OTP** under *Authentication → Providers* in Supabase.
+4. Set your redirect URL to `https://your-domain.com/onboarding`.
+5. Run `npm run seed` with Supabase credentials in `.env.local` to populate the `plans` table.
+
+---
+
+## Deploying to Vercel + Supabase (or AWS Amplify)
+
+### Vercel + Supabase
+1. Push this repository to GitHub (make sure `.env.local` and `.local-data/` stay gitignored).
+2. Import the GitHub repo in **Vercel**.
+3. Set `NEXT_PUBLIC_DEMO_MODE="false"` and `AI_PROVIDER="gemini"`, plus all Supabase, Gemini, and Razorpay environment variables in Vercel Project Settings.
+4. Deploy! Vercel automatically builds Next.js App Router and handles `after()` background processing.
+5. Configure Razorpay Dashboard webhook URL to `https://your-domain.com/api/webhooks/razorpay` (events: `payment.captured`).
+
+### Hosting on AWS (AWS Amplify / App Runner)
+- Connect the same GitHub repo to **AWS Amplify Hosting** (SSR Next.js supported out of the box), add the same server environment variables in Amplify Environment Variables, and deploy.
+
+---
+
+## Testing
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# TypeScript typecheck
+npx tsc --noEmit
+
+# Unit tests (exam paper assembly, scoring, quotas, upload validation, sanitization)
+npm run test:unit
+
+# End-to-end Playwright browser tests (start dev server on port 3000 first)
+npx playwright test
+
+# Production build check
+npm run build
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.

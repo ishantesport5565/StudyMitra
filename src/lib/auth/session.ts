@@ -1,0 +1,55 @@
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { createServerSupabaseClient, isSupabaseServerConfigured } from "../supabase/server";
+import { localRepo } from "../data/local-repo";
+import { createDemoProfile, DEMO_USER_ID } from "../data/seed-data";
+import { repo } from "../data/repository";
+import type { Language, UserProfile } from "../types";
+
+export const DEMO_SESSION_COOKIE = "sm_demo_session";
+export const LANGUAGE_COOKIE = "sm_lang";
+
+export async function getSessionUser(): Promise<UserProfile | null> {
+  if (isSupabaseServerConfigured()) {
+    try {
+      const supa = await createServerSupabaseClient();
+      const {
+        data: { user },
+      } = await supa.auth.getUser();
+      if (!user) return null;
+      const profile = await repo.getProfile(user.id);
+      return profile;
+    } catch {
+      return null;
+    }
+  }
+
+  // Local / Demo mode session resolution
+  const cookieStore = await cookies();
+  const sessionUserId = cookieStore.get(DEMO_SESSION_COOKIE)?.value;
+  if (!sessionUserId) return null;
+
+  let profile = localRepo.getProfile(sessionUserId);
+  if (!profile && sessionUserId === DEMO_USER_ID) {
+    profile = localRepo.upsertProfile(createDemoProfile(DEMO_USER_ID));
+  }
+  return profile;
+}
+
+export async function requireSessionUser(): Promise<UserProfile> {
+  const user = await getSessionUser();
+  if (!user) {
+    redirect("/login");
+  }
+  return user;
+}
+
+export async function getPreferredLanguage(): Promise<Language> {
+  const cookieStore = await cookies();
+  const raw = cookieStore.get(LANGUAGE_COOKIE)?.value;
+  if (raw === "hi" || raw === "hinglish" || raw === "en") {
+    return raw;
+  }
+  const user = await getSessionUser();
+  return user?.preferredLanguage ?? "en";
+}

@@ -1,0 +1,432 @@
+import { GoogleGenAI } from "@google/genai";
+import { z } from "zod";
+import { APP_CONFIG } from "../../../config/app.config";
+import type {
+  AIProvider,
+  AIUsageMetrics,
+  ExplainBackResult,
+  FileInput,
+  GeneratedQuestionPayload,
+  IngestResult,
+  WrittenGradeResult,
+} from "./provider";
+import {
+  explainBackScoreSchema,
+  generatedQuestionsSchema,
+  ingestResponseSchema,
+  topicContentResponseSchema,
+  topicDoubtSchema,
+  writtenGradeSchema,
+} from "./schemas";
+import {
+  buildIngestPrompt,
+  buildQuestionGenerationPrompt,
+  buildTopicLearnPrompt,
+  getLanguageStyleInstruction,
+} from "./prompts";
+import { ANTI_INJECTION_SYSTEM_RULE, sanitizeAiText, wrapUntrustedDocumentText } from "./sanitize";
+import { extractPdfPages } from "@/lib/pdf/extract";
+import { FallbackAIProvider } from "./fallback-provider";
+import type { Language } from "@/lib/types";
+
+type ContentPart =
+  | { type: "text"; text: string }
+  | { type: "document"; data: string; mime_type: string }
+  | { type: "image"; data: string; mime_type: string };
+
+export class GeminiProvider implements AIProvider {
+  readonly name = "gemini";
+  private client: GoogleGenAI;
+  private fallback = new FallbackAIProvider();
+
+  constructor() {
+    this.client = new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      httpOptions: {
+        timeout: 30_000,
+        retryOptions: { attempts: 1 },
+      },
+    });
+  }
+
+  private toCleanJsonSchema(zodSchema: z.ZodTypeAny): Record<string, unknown> {
+    const raw = z.toJSONSchema(zodSchema) as Record<string, unknown>;
+    Reflect.deleteProperty(raw, "$schema");
+    return raw;
+  }
+
+  private getModelChain(preferredModel: string): string[] {
+    const candidates = [preferredModel, APP_CONFIG.ai.fastModel, "gemini-3.5-flash-lite"];
+    return Array.from(new Set(candidates.filter(Boolean)));
+  }
+
+  private async runStructured<T extends z.ZodTypeAny>(
+    preferredModel: string,
+    input: string | ContentPart[],
+    zodSchema: T,
+    jsonSchema: Record<string, unknown>
+  ): Promise<{ parsed: z.infer<T>; usage: AIUsageMetrics }> {
+    const models = this.getModelChain(preferredModel);
+    let lastError: unknown;
+
+    for (const model of models) {
+      for (let attempt = 0; attempt <= 1; attempt++) {
+        try {
+          const interaction = await this.client.interactions.create({
+            model,
+            input:
+              attempt === 0
+                ? input
+                : typeof input === "string"
+                  ? `${input}\n\nIMPORTANT: Return ONLY strictly valid JSON matching the schema.`
+                  : [
+                      ...input,
+                      {
+                        type: "text",
+                        text: "IMPORTANT: Return ONLY strictly valid JSON matching the schema.",
+                      },
+                    ],
+            response_format: {
+              type: "text",
+              mime_type: "application/json",
+              schema: jsonSchema,
+            },
+            store: false,
+          });
+
+          const rawText = interaction.output_text ?? "{}";
+          const parsedJson = JSON.parse(rawText);
+          const validated = zodSchema.parse(parsedJson);
+
+          const inputTokens = interaction.usage?.total_input_tokens ?? 1200;
+          const outputTokens = interaction.usage?.total_output_tokens ?? 800;
+          const costInr =
+            (inputTokens / 1000) * APP_CONFIG.ai.estimatedCostPer1kInputInr +
+            (outputTokens / 1000) * APP_CONFIG.ai.estimatedCostPer1kOutputInr;
+
+          return {
+            parsed: validated,
+            usage: {
+              model,
+              inputTokens,
+              outputTokens,
+              estimatedCostInr: Number(costInr.toFixed(4)),
+            },
+          };
+        } catch (err) {
+          lastError = err;
+          const msg = err instanceof Error ? err.message : String(err);
+          // On quota/rate-limit/unavailable errors, switch model immediately instead of retrying same model
+          if (/429|RESOURCE_EXHAUSTED|503|404|NOT_FOUND/i.test(msg)) {
+            break;
+          }
+        }
+      }
+    }
+
+    throw new Error(
+      `Gemini models failed: ${lastError instanceof Error ? lastError.message : "Unknown error"}`
+    );
+  }
+
+  async ingestFiles(
+    files: FileInput[],
+    options: { subjectTitle: string; classLevel: string; examGoal: string; userId: string }
+  ): Promise<{ data: IngestResult; usage: AIUsageMetrics }> {
+    try {
+      const parts: ContentPart[] = [
+        {
+          type: "text",
+          text: buildIngestPrompt(options.subjectTitle, options.classLevel, options.examGoal),
+        },
+      ];
+
+      for (const file of files) {
+        if (file.mimeType === "application/pdf") {
+          const digitalPages = await extractPdfPages(file.buffer);
+          const totalChars = digitalPages.reduce((s, p) => s + p.text.length, 0);
+
+          if (totalChars >= 80 && digitalPages.length > 0) {
+            // Send clean extracted pages + native PDF if small enough so Gemini sees diagrams AND exact page breaks
+            const pageTextDump = digitalPages
+              .slice(0, 40)
+              .map((p) => `--- PAGE ${p.pageNumber} ---\n${p.text.slice(0, 3000)}`)
+              .join("\n\n");
+            parts.push({
+              type: "text",
+              text: wrapUntrustedDocumentText(file.fileName, pageTextDump),
+            });
+            if (file.buffer.length <= 8 * 1024 * 1024) {
+              parts.push({
+                type: "document",
+                data: file.buffer.toString("base64"),
+                mime_type: "application/pdf",
+              });
+            }
+          } else {
+            // Scanned PDF: send PDF natively for Gemini multimodal Vision OCR
+            parts.push({
+              type: "document",
+              data: file.buffer.toString("base64"),
+              mime_type: "application/pdf",
+            });
+          }
+        } else if (file.mimeType.startsWith("image/")) {
+          parts.push({
+            type: "image",
+            data: file.buffer.toString("base64"),
+            mime_type: file.mimeType,
+          });
+        } else {
+          parts.push({
+            type: "text",
+            text: wrapUntrustedDocumentText(
+              file.fileName,
+              file.buffer.toString("utf8").slice(0, 60_000)
+            ),
+          });
+        }
+      }
+
+      const jsonSchema = this.toCleanJsonSchema(ingestResponseSchema);
+      const res = await this.runStructured(
+        APP_CONFIG.ai.defaultModel,
+        parts,
+        ingestResponseSchema,
+        jsonSchema
+      );
+      return {
+        data: {
+          pages: res.parsed.pages.map((p) => ({
+            ...p,
+            extractedText: sanitizeAiText(p.extractedText),
+          })),
+          chapters: res.parsed.chapters.map((ch) => ({
+            ...ch,
+            title: sanitizeAiText(ch.title),
+            summary: sanitizeAiText(ch.summary),
+            topics: ch.topics.map((t) => ({
+              ...t,
+              title: sanitizeAiText(t.title),
+              subtopics: t.subtopics.map(sanitizeAiText),
+            })),
+          })),
+        },
+        usage: res.usage,
+      };
+    } catch {
+      // Graceful failover to real unpdf structural parser if Gemini quota/network fails
+      return this.fallback.ingestFiles(files, options);
+    }
+  }
+
+  async generateTopicContent(input: {
+    topicTitle: string;
+    subtopics: string[];
+    sourcePages: Array<{ pageNumber: number; text: string }>;
+    language: Language;
+    classLevel: string;
+    userId: string;
+  }) {
+    try {
+      const contextDocs = input.sourcePages
+        .map((p) => wrapUntrustedDocumentText(`Page ${p.pageNumber}`, p.text))
+        .join("\n\n");
+      const prompt = `${buildTopicLearnPrompt(input.topicTitle, input.subtopics, input.language, input.classLevel)}\n\nSource Material:\n${contextDocs || "No raw page text available — provide clearly labeled Extra Help starter explanation."}`;
+
+      const jsonSchema = this.toCleanJsonSchema(topicContentResponseSchema);
+      const res = await this.runStructured(
+        APP_CONFIG.ai.defaultModel,
+        prompt,
+        topicContentResponseSchema,
+        jsonSchema
+      );
+      const d = res.parsed;
+
+      return {
+        data: {
+          ...d,
+          whyItMatters: sanitizeAiText(d.whyItMatters),
+          groundingNotice: d.groundingNotice ? sanitizeAiText(d.groundingNotice) : undefined,
+          sections: d.sections.map((s) => ({
+            ...s,
+            heading: sanitizeAiText(s.heading),
+            explanation: sanitizeAiText(s.explanation),
+            analogy: s.analogy ? sanitizeAiText(s.analogy) : undefined,
+            steps: s.steps?.map(sanitizeAiText),
+          })),
+          keyTerms: d.keyTerms.map((k) => ({
+            term: sanitizeAiText(k.term),
+            definition: sanitizeAiText(k.definition),
+          })),
+        },
+        usage: res.usage,
+      };
+    } catch {
+      return this.fallback.generateTopicContent(input);
+    }
+  }
+
+  async generateQuestions(input: {
+    topicTitle: string;
+    sourcePages: Array<{ pageNumber: number; text: string }>;
+    language: Language;
+    userId: string;
+  }): Promise<{ data: GeneratedQuestionPayload[]; usage: AIUsageMetrics }> {
+    try {
+      const contextDocs = input.sourcePages
+        .map((p) => wrapUntrustedDocumentText(`Page ${p.pageNumber}`, p.text))
+        .join("\n\n");
+      const prompt = `${buildQuestionGenerationPrompt(input.topicTitle, input.language)}\n\nSource Material:\n${contextDocs}`;
+      const jsonSchema = this.toCleanJsonSchema(generatedQuestionsSchema);
+      const res = await this.runStructured(
+        APP_CONFIG.ai.fastModel,
+        prompt,
+        generatedQuestionsSchema,
+        jsonSchema
+      );
+      return {
+        data: res.parsed.questions.map((q) => ({
+          ...q,
+          prompt: sanitizeAiText(q.prompt),
+          explanation: sanitizeAiText(q.explanation),
+          modelAnswer: q.modelAnswer ? sanitizeAiText(q.modelAnswer) : undefined,
+        })),
+        usage: res.usage,
+      };
+    } catch {
+      return this.fallback.generateQuestions(input);
+    }
+  }
+
+  async gradeWrittenAnswer(input: {
+    questionPrompt: string;
+    rubricPoints: string[];
+    modelAnswer: string;
+    maxMarks: number;
+    studentAnswerText: string;
+    handwrittenImage?: { buffer: Buffer; mimeType: string };
+    language: Language;
+    userId: string;
+  }): Promise<{ data: WrittenGradeResult; usage: AIUsageMetrics }> {
+    try {
+      const parts: ContentPart[] = [
+        {
+          type: "text",
+          text: `${ANTI_INJECTION_SYSTEM_RULE}
+${getLanguageStyleInstruction(input.language)}
+
+Grade this student's exam answer strictly against the rubric out of ${input.maxMarks} marks.
+Question: ${input.questionPrompt}
+Rubric Points: ${input.rubricPoints.join(" | ")}
+Reference Model Answer: ${input.modelAnswer}
+
+Student Typed Answer:
+${wrapUntrustedDocumentText("StudentAnswer", input.studentAnswerText || "(No typed text; check attached handwritten image if provided)")}`,
+        },
+      ];
+
+      if (input.handwrittenImage) {
+        parts.push({
+          type: "image",
+          data: input.handwrittenImage.buffer.toString("base64"),
+          mime_type: input.handwrittenImage.mimeType,
+        });
+      }
+
+      const jsonSchema = this.toCleanJsonSchema(writtenGradeSchema);
+      const res = await this.runStructured(
+        APP_CONFIG.ai.fastModel,
+        parts,
+        writtenGradeSchema,
+        jsonSchema
+      );
+      return {
+        data: {
+          marksAwarded: Math.max(0, Math.min(input.maxMarks, res.parsed.marksAwarded)),
+          whatWasGood: sanitizeAiText(res.parsed.whatWasGood),
+          whatWasMissing: sanitizeAiText(res.parsed.whatWasMissing),
+          modelAnswer: sanitizeAiText(res.parsed.modelAnswer),
+        },
+        usage: res.usage,
+      };
+    } catch {
+      return this.fallback.gradeWrittenAnswer(input);
+    }
+  }
+
+  async scoreExplainBack(input: {
+    topicTitle: string;
+    referenceSummary: string;
+    studentExplanation: string;
+    language: Language;
+    userId: string;
+  }): Promise<{ data: ExplainBackResult; usage: AIUsageMetrics }> {
+    try {
+      const prompt = `${ANTI_INJECTION_SYSTEM_RULE}
+${getLanguageStyleInstruction(input.language)}
+
+Score the student's 2-3 line "Explain It Back" answer out of 10 for topic "${input.topicTitle}".
+Reference points: ${input.referenceSummary}
+${wrapUntrustedDocumentText("StudentExplanation", input.studentExplanation)}`;
+
+      const jsonSchema = this.toCleanJsonSchema(explainBackScoreSchema);
+      const res = await this.runStructured(
+        APP_CONFIG.ai.fastModel,
+        prompt,
+        explainBackScoreSchema,
+        jsonSchema
+      );
+      return {
+        data: {
+          scoreOutOf10: Math.max(0, Math.min(10, Math.round(res.parsed.scoreOutOf10))),
+          feedback: sanitizeAiText(res.parsed.feedback),
+          missingPoint: sanitizeAiText(res.parsed.missingPoint),
+        },
+        usage: res.usage,
+      };
+    } catch {
+      return this.fallback.scoreExplainBack(input);
+    }
+  }
+
+  async answerTopicDoubt(input: {
+    topicTitle: string;
+    question: string;
+    contextText: string;
+    language: Language;
+    userId: string;
+  }) {
+    try {
+      const prompt = `${ANTI_INJECTION_SYSTEM_RULE}
+${getLanguageStyleInstruction(input.language)}
+
+Answer the student's doubt clearly and concisely in 3–5 short sentences for topic "${input.topicTitle}".
+Ground your answer in the study notes below. Include one concrete mini-example if helpful and cite source page numbers if visible.
+
+Study Notes Context:
+${wrapUntrustedDocumentText("TopicNotes", input.contextText.slice(0, 8000))}
+
+Student Doubt:
+${wrapUntrustedDocumentText("StudentDoubt", input.question.slice(0, 600))}`;
+
+      const jsonSchema = this.toCleanJsonSchema(topicDoubtSchema);
+      const res = await this.runStructured(
+        APP_CONFIG.ai.fastModel,
+        prompt,
+        topicDoubtSchema,
+        jsonSchema
+      );
+      return {
+        data: {
+          answer: sanitizeAiText(res.parsed.answer),
+          example: res.parsed.example ? sanitizeAiText(res.parsed.example) : undefined,
+          sourcePages: res.parsed.sourcePages ?? [],
+        },
+        usage: res.usage,
+      };
+    } catch {
+      return this.fallback.answerTopicDoubt(input);
+    }
+  }
+}
