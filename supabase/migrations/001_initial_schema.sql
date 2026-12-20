@@ -367,9 +367,30 @@ alter table public.usage_logs enable row level security;
 alter table public.content_reports enable row level security;
 alter table public.admin_audit enable row level security;
 
--- RLS POLICIES
-create policy "Users view own profile or opted-in leaderboard" on public.profiles
-  for select using (auth.uid() = id or leaderboard_opt_in = true or public.is_admin());
+-- RLS POLICIES (Strict privacy: email & PII never exposed to other users)
+create policy "Users view own profile only" on public.profiles
+  for select using (auth.uid() = id or public.is_admin());
+
+-- Safe leaderboard projection exposing only non-PII study stats (no email/full_name)
+create or replace function public.get_public_leaderboard(limit_count integer default 10)
+returns table (
+  id uuid,
+  nickname text,
+  class_level text,
+  xp integer,
+  level integer,
+  streak_days integer
+)
+language sql
+stable
+security definer set search_path = public
+as $$
+  select p.id, p.nickname, p.class_level, p.xp, p.level, p.streak_days
+  from public.profiles p
+  where p.leaderboard_opt_in = true
+  order by p.xp desc
+  limit greatest(1, least(limit_count, 50));
+$$;
 create policy "Users update own profile" on public.profiles
   for update using (auth.uid() = id or public.is_admin());
 
