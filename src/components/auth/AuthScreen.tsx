@@ -36,7 +36,11 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
   const liveSupabase = isSupabaseConfigured();
 
   const [nextPath, setNextPath] = useState<string | null>(null);
-  const [authTab, setAuthTab] = useState<"email" | "phone" | "password">("email");
+  const [authTab, setAuthTab] = useState<"email" | "phone" | "password">(
+    liveSupabase ? "password" : "email"
+  );
+  const [googleEnabled, setGoogleEnabled] = useState(!liveSupabase);
+  const [phoneEnabled, setPhoneEnabled] = useState(!liveSupabase);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -57,6 +61,25 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
       toast("Sign-in session expired or cancelled. Please try again.", "error");
     }
   }, [toast]);
+
+  useEffect(() => {
+    if (!liveSupabase) return;
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!url || !anonKey) return;
+    let active = true;
+    fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.external) return;
+        setGoogleEnabled(Boolean(data.external.google));
+        setPhoneEnabled(Boolean(data.external.phone));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [liveSupabase]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -302,26 +325,32 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
               {!liveSupabase && <Badge variant="warning">Local Demo Mode</Badge>}
             </div>
             <CardDescription>
-              Sign in with Google, Email OTP, or Phone OTP. Start with your free subject & demo syllabus.
+              {googleEnabled
+                ? "Sign in with Google, Email, Password, or Phone OTP. Start with your free subject."
+                : "Sign in or create an account with Email & Password (or Email OTP)."}
             </CardDescription>
           </CardHeader>
 
           <CardContent className="space-y-4">
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              onClick={handleGoogleLogin}
-              disabled={loading}
-            >
-              Continue with Google
-            </Button>
+            {googleEnabled && (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  onClick={handleGoogleLogin}
+                  disabled={loading}
+                >
+                  Continue with Google
+                </Button>
 
-            <div className="relative flex items-center py-1">
-              <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
-              <span className="mx-3 text-xs font-medium text-slate-400">or use OTP</span>
-              <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
-            </div>
+                <div className="relative flex items-center py-1">
+                  <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+                  <span className="mx-3 text-xs font-medium text-slate-400">or continue with</span>
+                  <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+                </div>
+              </>
+            )}
 
             <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
               <button
@@ -417,14 +446,35 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
                   )}
                 </>
               ) : (
-                <div>
+                <div className="space-y-2">
+                  {!phoneEnabled && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                      SMS Phone OTP is not enabled on this Supabase project yet (requires Twilio). Use{" "}
+                      <button
+                        type="button"
+                        onClick={() => setAuthTab("password")}
+                        className="font-bold underline"
+                      >
+                        Password
+                      </button>{" "}
+                      or{" "}
+                      <button
+                        type="button"
+                        onClick={() => setAuthTab("email")}
+                        className="font-bold underline"
+                      >
+                        Email OTP
+                      </button>{" "}
+                      instead.
+                    </div>
+                  )}
                   <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
                     Phone Number (10 digits or +91...)
                   </label>
                   <Input
                     type="tel"
                     required
-                    disabled={otpSent}
+                    disabled={otpSent || !phoneEnabled}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+91 9876543210"
@@ -487,7 +537,11 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
                 </div>
               )}
 
-              <Button type="submit" className="w-full" disabled={loading}>
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={loading || (authTab === "phone" && !phoneEnabled)}
+              >
                 {authTab === "password"
                   ? mode === "signup"
                     ? "Create Account & Continue"
