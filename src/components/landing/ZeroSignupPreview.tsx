@@ -69,9 +69,13 @@ export function ZeroSignupPreview() {
           body: JSON.stringify({ sample: true, language: targetLang }),
         });
       }
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast(json.error || "Could not generate instant preview.", "error");
+        const msg =
+          res.status === 413
+            ? "Preview file exceeds 4.5 MB limit on Vercel. Try a smaller PDF or image."
+            : json.error || `Could not generate instant preview (${res.status}).`;
+        toast(msg, "error");
         return;
       }
       setPreview(json.preview);

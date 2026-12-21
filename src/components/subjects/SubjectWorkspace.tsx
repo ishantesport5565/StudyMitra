@@ -129,9 +129,15 @@ export function SubjectWorkspace({
         method: "POST",
         body: fd,
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast(data.error || "Upload failed", "error");
+        const msg =
+          res.status === 413
+            ? "File is over Vercel's 4.5 MB upload limit. Please upload a PDF under 4 MB or split pages."
+            : res.status === 404
+              ? data.error || "Subject not found (404). Ensure Supabase env vars are configured on Vercel."
+              : data.error || `Upload failed (${res.status})`;
+        toast(msg, "error");
         return;
       }
       setActiveJob(data.job);

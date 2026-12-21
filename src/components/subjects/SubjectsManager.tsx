@@ -68,7 +68,13 @@ export function SubjectsManager({ initialSubjects, quota }: SubjectsManagerProps
         });
         if (!upRes.ok) {
           const upErr = await upRes.json().catch(() => ({}));
-          toast(upErr.error || "Subject created, but file upload failed.", "error");
+          const msg =
+            upRes.status === 413
+              ? "Subject created, but PDF exceeded Vercel's 4.5 MB limit. Try a PDF under 4 MB."
+              : upRes.status === 404
+                ? "Subject created on another instance (404). Configure Supabase env vars in Vercel so data persists."
+                : upErr.error || "Subject created, but file upload failed.";
+          toast(msg, "error");
         } else {
           toast("Subject created & PDF analysis started!", "success");
         }
