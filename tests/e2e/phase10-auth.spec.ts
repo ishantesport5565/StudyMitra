@@ -65,6 +65,19 @@ test.describe("Phase 10 — Login, Email OTP, Phone OTP, Returning User Redirect
     await phonePage.waitForURL("**/onboarding**");
     await phonePage.getByRole("button", { name: /Open My Study Dashboard/i }).click();
     await phonePage.waitForURL("**/dashboard");
+
+    // 3. Password Tab Sign Up / Login flow works cleanly
+    await phonePage.evaluate(() => fetch("/api/auth/logout", { method: "POST" }));
+    await phonePage.goto("http://localhost:3000/signup", { waitUntil: "networkidle" });
+    await phonePage.getByTestId("auth-tab-password").click();
+    await phonePage.getByPlaceholder("e.g. Aarav Sharma").fill("Priya Password");
+    await phonePage.getByPlaceholder("student@example.com").fill("pw_user@studymitra.example");
+    await phonePage.getByPlaceholder("••••••••").fill("secret123");
+    await phonePage.getByRole("button", { name: /Create Account/i }).click();
+    await phonePage.waitForURL("**/onboarding**");
+    await phonePage.getByRole("button", { name: /Open My Study Dashboard/i }).click();
+    await phonePage.waitForURL("**/dashboard");
+
     await phoneCtx.close();
 
     expect(errors).toEqual([]);

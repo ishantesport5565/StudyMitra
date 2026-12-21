@@ -12,10 +12,15 @@ export default async function SubjectsPage() {
     repo.getSubjects(user.id),
     checkSubjectQuota(user),
   ]);
+  const ephemeralVercelDemo = Boolean(process.env.VERCEL) && !repo.isLiveSupabase();
 
   return (
     <AppShell user={user}>
-      <SubjectsManager initialSubjects={subjects} quota={quota} />
+      <SubjectsManager
+        initialSubjects={subjects}
+        quota={quota}
+        ephemeralVercelDemo={ephemeralVercelDemo}
+      />
     </AppShell>
   );
 }

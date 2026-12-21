@@ -26,6 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MathText } from "@/components/common/MathText";
 import { ZeroSignupPreview } from "@/components/landing/ZeroSignupPreview";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 import type { Language } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -93,6 +94,10 @@ export function LandingInteractive({ plans }: { plans: PlanDefinition[] }) {
   const preview = HERO_PREVIEW_CONTENT[language];
 
   async function handleStartDemo() {
+    if (isSupabaseConfigured()) {
+      router.push("/login?next=/dashboard");
+      return;
+    }
     setEnteringDemo(true);
     try {
       await fetch("/api/auth/demo", {

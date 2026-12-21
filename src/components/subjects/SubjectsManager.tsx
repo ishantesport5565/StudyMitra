@@ -15,9 +15,14 @@ import { useApp } from "@/components/providers/AppProviders";
 interface SubjectsManagerProps {
   initialSubjects: Subject[];
   quota: { used: number; limit: number; allowed: boolean };
+  ephemeralVercelDemo?: boolean;
 }
 
-export function SubjectsManager({ initialSubjects, quota }: SubjectsManagerProps) {
+export function SubjectsManager({
+  initialSubjects,
+  quota,
+  ephemeralVercelDemo = false,
+}: SubjectsManagerProps) {
   const router = useRouter();
   const { toast } = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -124,6 +129,11 @@ export function SubjectsManager({ initialSubjects, quota }: SubjectsManagerProps
 
   return (
     <div className="space-y-6">
+      {ephemeralVercelDemo && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs font-medium text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          <strong>Setup Required on Vercel:</strong> Your Vercel deployment is missing Supabase Environment Variables (currently running in temporary <code>/tmp</code> Demo mode). Add <code>NEXT_PUBLIC_DEMO_MODE=false</code>, <code>NEXT_PUBLIC_SUPABASE_URL</code>, <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>, and <code>SUPABASE_SERVICE_ROLE_KEY</code> in Vercel → Settings → Environment Variables and redeploy so new subjects and PDFs save permanently.
+        </div>
+      )}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-extrabold">My Subjects</h1>

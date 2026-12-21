@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Mail, Phone, Sparkles, ArrowRight, RotateCcw } from "lucide-react";
+import { Mail, Phone, Lock, Sparkles, ArrowRight, RotateCcw } from "lucide-react";
 import { APP_CONFIG } from "../../../config/app.config";
 import { createBrowserSupabaseClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -36,9 +36,10 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
   const liveSupabase = isSupabaseConfigured();
 
   const [nextPath, setNextPath] = useState<string | null>(null);
-  const [authTab, setAuthTab] = useState<"email" | "phone">("email");
+  const [authTab, setAuthTab] = useState<"email" | "phone" | "password">("email");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
@@ -182,6 +183,49 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
     e.preventDefault();
     setLoading(true);
     try {
+      if (authTab === "password") {
+        const trimmedEmail = email.trim();
+        if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+          toast("Please enter a valid email address.", "error");
+          return;
+        }
+        if (password.length < 6) {
+          toast("Password must be at least 6 characters.", "error");
+          return;
+        }
+        if (!liveSupabase) {
+          await handleDemoContinue({ email: trimmedEmail });
+          return;
+        }
+        const supa = createBrowserSupabaseClient();
+        if (mode === "signup") {
+          const { data, error } = await supa.auth.signUp({
+            email: trimmedEmail,
+            password,
+            options: { data: { full_name: fullName.trim() || "Student" } },
+          });
+          if (error) throw error;
+          if (!data.session) {
+            const { error: signInErr } = await supa.auth.signInWithPassword({
+              email: trimmedEmail,
+              password,
+            });
+            if (signInErr) throw signInErr;
+          }
+        } else {
+          const { error } = await supa.auth.signInWithPassword({
+            email: trimmedEmail,
+            password,
+          });
+          if (error) throw error;
+        }
+        const profRes = await fetch("/api/profile");
+        const profJson = profRes.ok ? await profRes.json().catch(() => ({})) : {};
+        toast("Signed in! Saving all data to Supabase.", "success");
+        routeAfterAuth(Boolean(profJson.profile?.onboardingCompleted));
+        return;
+      }
+
       if (!otpSent) {
         await sendOtpRequest();
         return;
@@ -279,7 +323,7 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
               <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
             </div>
 
-            <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
               <button
                 type="button"
                 data-testid="auth-tab-email"
@@ -287,7 +331,7 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
                   setAuthTab("email");
                   resetOtpFlow();
                 }}
-                className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold cursor-pointer ${
+                className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold cursor-pointer ${
                   authTab === "email"
                     ? "bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300"
                     : "text-slate-600 dark:text-slate-400"
@@ -297,18 +341,33 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
               </button>
               <button
                 type="button"
+                data-testid="auth-tab-password"
+                onClick={() => {
+                  setAuthTab("password");
+                  resetOtpFlow();
+                }}
+                className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold cursor-pointer ${
+                  authTab === "password"
+                    ? "bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300"
+                    : "text-slate-600 dark:text-slate-400"
+                }`}
+              >
+                <Lock className="h-3.5 w-3.5" /> Password
+              </button>
+              <button
+                type="button"
                 data-testid="auth-tab-phone"
                 onClick={() => {
                   setAuthTab("phone");
                   resetOtpFlow();
                 }}
-                className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold cursor-pointer ${
+                className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold cursor-pointer ${
                   authTab === "phone"
                     ? "bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300"
                     : "text-slate-600 dark:text-slate-400"
                 }`}
               >
-                <Phone className="h-3.5 w-3.5" /> Phone OTP (Optional)
+                <Phone className="h-3.5 w-3.5" /> Phone
               </button>
             </div>
 
@@ -326,20 +385,37 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
                 </div>
               )}
 
-              {authTab === "email" ? (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    Email Address
-                  </label>
-                  <Input
-                    type="email"
-                    required
-                    disabled={otpSent}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="student@example.com"
-                  />
-                </div>
+              {authTab === "email" || authTab === "password" ? (
+                <>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      Email Address
+                    </label>
+                    <Input
+                      type="email"
+                      required
+                      disabled={otpSent}
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="student@example.com"
+                    />
+                  </div>
+                  {authTab === "password" && (
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        Password (min 6 characters)
+                      </label>
+                      <Input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                      />
+                    </div>
+                  )}
+                </>
               ) : (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
@@ -412,7 +488,13 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
               )}
 
               <Button type="submit" className="w-full" disabled={loading}>
-                {otpSent ? "Verify OTP & Continue" : "Send OTP"}
+                {authTab === "password"
+                  ? mode === "signup"
+                    ? "Create Account & Continue"
+                    : "Sign In with Password"
+                  : otpSent
+                    ? "Verify OTP & Continue"
+                    : "Send OTP"}
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </form>
