@@ -689,11 +689,13 @@ export function SubjectWorkspace({
                                 </Button>
                               </>
                             ) : (
-                              <Link href={`/subjects/${subject.id}/topics/${tp.id}`}>
-                                <Button size="sm" variant="secondary">
-                                  Study <ArrowRight className="h-3.5 w-3.5" />
-                                </Button>
-                              </Link>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => router.push(`/subjects/${subject.id}/topics/${tp.id}`)}
+                              >
+                                Study <ArrowRight className="h-3.5 w-3.5" />
+                              </Button>
                             )}
                           </div>
                         </div>
