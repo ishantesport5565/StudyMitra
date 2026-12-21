@@ -191,6 +191,7 @@
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
     "additional_redirect_urls": [
+      "https://studymitra-one.vercel.app/**",
       "http://localhost:3000/**",
       "http://localhost:3000/auth/callback",
       "http://localhost:3000/onboarding",
