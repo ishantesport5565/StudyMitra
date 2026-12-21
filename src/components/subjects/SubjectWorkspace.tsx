@@ -103,7 +103,6 @@ export function SubjectWorkspace({
           if (job.stage === "completed") {
             toast("Syllabus structured! Tap any topic to start learning.", "success");
           }
-          router.refresh();
         } else {
           setActiveJob(job);
         }
