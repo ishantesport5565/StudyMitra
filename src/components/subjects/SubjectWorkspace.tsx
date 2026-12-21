@@ -89,7 +89,6 @@ export function SubjectWorkspace({
         const res = await fetch(`/api/jobs/${activeJob.id}`);
         if (!res.ok) return;
         const { job } = (await res.json()) as { job: DocumentJob };
-        setActiveJob(job);
 
         if (job.stage === "completed" || job.stage === "failed") {
           const subRes = await fetch(`/api/subjects/${subject.id}`);
@@ -100,10 +99,13 @@ export function SubjectWorkspace({
             setDocuments(subData.documents);
             setPages(subData.pages ?? []);
           }
+          setActiveJob(job);
           if (job.stage === "completed") {
             toast("Syllabus structured! Tap any topic to start learning.", "success");
           }
           router.refresh();
+        } else {
+          setActiveJob(job);
         }
       } catch {
         // Ignore transient network poll hiccups
