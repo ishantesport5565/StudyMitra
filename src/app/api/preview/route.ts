@@ -4,6 +4,8 @@ import { checkRateLimit } from "@/lib/security/rate-limit";
 import { validateUploadedFile } from "@/lib/security/upload-validator";
 import type { Language } from "@/lib/types";
 
+export const maxDuration = 60;
+
 const SAMPLE_SOURCE_PAGES = [
   {
     pageNumber: 1,

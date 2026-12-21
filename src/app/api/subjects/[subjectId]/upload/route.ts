@@ -9,6 +9,8 @@ import { checkRateLimit } from "@/lib/security/rate-limit";
 import { validateUploadedFile } from "@/lib/security/upload-validator";
 import type { DocumentJob, StudyDocument } from "@/lib/types";
 
+export const maxDuration = 60;
+
 export async function POST(
   req: Request,
   context: { params: Promise<{ subjectId: string }> }
