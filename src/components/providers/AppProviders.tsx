@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { Language } from "@/lib/types";
 import { UI_STRINGS, type UIStrings } from "@/lib/i18n/strings";
 import { CheckCircle2, AlertTriangle, X } from "lucide-react";
+import { createBrowserSupabaseClient, isSupabaseConfigured } from "@/lib/supabase/client";
 
 type Theme = "light" | "dark";
 
@@ -57,7 +58,28 @@ export function AppProviders({
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
-  }, []);
+
+    // Handle implicit Supabase email/OAuth hash fragments (#access_token=...) if redirected to root
+    if (isSupabaseConfigured() && window.location.hash.includes("access_token=")) {
+      const hashParams = new URLSearchParams(window.location.hash.slice(1));
+      const accessToken = hashParams.get("access_token");
+      const refreshToken = hashParams.get("refresh_token");
+      if (accessToken && refreshToken) {
+        const supa = createBrowserSupabaseClient();
+        supa.auth
+          .setSession({ access_token: accessToken, refresh_token: refreshToken })
+          .then(async ({ data }) => {
+            if (data.session) {
+              const profRes = await fetch("/api/profile").catch(() => null);
+              const profJson = profRes?.ok ? await profRes.json().catch(() => ({})) : {};
+              router.replace(profJson.profile?.onboardingCompleted ? "/dashboard" : "/onboarding");
+              router.refresh();
+            }
+          })
+          .catch(() => {});
+      }
+    }
+  }, [router]);
 
   const setLanguage = useCallback(
     (lang: Language) => {

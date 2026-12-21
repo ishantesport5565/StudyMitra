@@ -364,7 +364,10 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
                   >
                     {liveSupabase ? (
                       <>
-                        OTP sent to <strong>{sentTarget}</strong>. Check your inbox/SMS.
+                        Email sent to <strong>{sentTarget}</strong>!{" "}
+                        {authTab === "email"
+                          ? "Click the Sign-In link inside that email (or enter the 6-digit OTP if your SMTP template sends one)."
+                          : "Enter the 6-digit SMS code sent to your phone."}
                       </>
                     ) : (
                       <>

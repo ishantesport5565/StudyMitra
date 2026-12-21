@@ -191,6 +191,7 @@
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
     "additional_redirect_urls": [
+      "http://localhost:3000/**",
       "http://localhost:3000/auth/callback",
       "http://localhost:3000/onboarding",
       "https://127.0.0.1:3000"
@@ -286,11 +287,15 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
+      // Custom email templates (requires custom SMTP or paid plan on hosted Supabase; ready in ./supabase/templates/magic_link.html):
       // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
+      //   "confirmation": {
+      //     "subject": "Your StudyMitra AI Sign-In Code",
+      //     "content_path": "./supabase/templates/magic_link.html"
+      //   },
+      //   "magic_link": {
+      //     "subject": "Your StudyMitra AI Sign-In OTP Code",
+      //     "content_path": "./supabase/templates/magic_link.html"
       //   }
       // },
 

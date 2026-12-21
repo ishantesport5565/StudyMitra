@@ -1,23 +1,38 @@
 import { NextResponse } from "next/server";
+import type { EmailOtpType } from "@supabase/supabase-js";
 import { createServerSupabaseClient, isSupabaseServerConfigured } from "@/lib/supabase/server";
 import { repo } from "@/lib/data/repository";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
+  const tokenHash = searchParams.get("token_hash");
+  const type = (searchParams.get("type") as EmailOtpType | null) ?? "email";
   const rawNext = searchParams.get("next");
   const safeNext =
     rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : null;
 
-  if (code && isSupabaseServerConfigured()) {
+  if (isSupabaseServerConfigured()) {
     try {
       const supa = await createServerSupabaseClient();
-      const { data, error } = await supa.auth.exchangeCodeForSession(code);
-      if (!error && data.user) {
+      let user = null;
+
+      if (code) {
+        const { data, error } = await supa.auth.exchangeCodeForSession(code);
+        if (!error && data.user) user = data.user;
+      } else if (tokenHash) {
+        const { data, error } = await supa.auth.verifyOtp({
+          token_hash: tokenHash,
+          type,
+        });
+        if (!error && data.user) user = data.user;
+      }
+
+      if (user) {
         const profile = await repo.ensureProfileRow({
-          id: data.user.id,
-          email: data.user.email,
-          fullName: (data.user.user_metadata?.full_name as string | undefined) || "Student",
+          id: user.id,
+          email: user.email,
+          fullName: (user.user_metadata?.full_name as string | undefined) || "Student",
         });
 
         if (profile && !profile.onboardingCompleted) {
