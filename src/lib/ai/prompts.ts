@@ -26,9 +26,10 @@ You are analyzing uploaded study materials (PDFs and/or photos of textbook pages
 - Goal: ${examGoal || "General mastery & exam prep"}
 
 Tasks:
-1. Extract text page-by-page in reading order (handling printed text, handwriting, mixed Hindi/English, tables, diagrams, and math formulas in LaTeX $...$). Record accurate 1-based page numbers across the batch.
-2. Organize the syllabus cleanly into logical Chapters and Topics with subtopics, source page numbers, and an importance weightage (1 to 10) for exam prep.
-3. If any page is blurry or blank, note "[Unreadable / blank scan]" on that page without inventing content.
+1. Extract text page-by-page for EVERY page in the document in reading order (handling printed text, handwriting, mixed Hindi/English, code snippets, tables, diagrams, and math formulas in LaTeX $...$). Record accurate 1-based page numbers matching the actual page count (never collapse multiple pages into 1 page).
+2. Organize the syllabus cleanly into logical Chapters and focused Topics strictly derived from the actual PDF headings, concepts, code/formulas, and question/note sections, with concrete subtopics, accurate sourcePages, and exam importance weightage (1 to 10).
+3. For multi-page documents or question banks, create multiple clear Topics grouped under logical Chapters rather than one generic topic.
+4. If any page is blurry or blank, note "[Unreadable / blank scan]" on that page without inventing content.
 Return valid JSON matching the requested schema.`;
 }
 

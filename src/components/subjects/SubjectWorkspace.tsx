@@ -157,6 +157,25 @@ export function SubjectWorkspace({
     }
   }
 
+  async function handleReanalyzeAll() {
+    setUploading(true);
+    try {
+      const res = await fetch(`/api/subjects/${subject.id}/reanalyze`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(data.error || "Could not re-analyze files.", "error");
+        return;
+      }
+      setActiveJob(data.job);
+      setChapters([]);
+      setTopics([]);
+      setPages([]);
+      toast("Re-analyzing your uploaded PDFs with Gemini AI...", "info");
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function runSyllabusAction(payload: Record<string, unknown>, successMsg?: string) {
     const res = await fetch(`/api/subjects/${subject.id}/syllabus`, {
       method: "POST",
@@ -377,16 +396,29 @@ export function SubjectWorkspace({
                 <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Uploaded Materials ({documents.length}) • {pages.length} Page(s) Extracted
                 </div>
-                {pages.length > 0 && (
+                <div className="flex items-center gap-2">
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
-                    onClick={() => setShowExtractedText((v) => !v)}
+                    disabled={uploading}
+                    onClick={handleReanalyzeAll}
+                    data-testid="reanalyze-pdfs-btn"
                   >
-                    {showExtractedText ? "Hide Extracted PDF Text" : "View Extracted PDF Text"}
+                    <RefreshCw className={`h-3.5 w-3.5 ${uploading ? "animate-spin" : ""}`} />
+                    Re-analyze PDFs
                   </Button>
-                )}
+                  {pages.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setShowExtractedText((v) => !v)}
+                    >
+                      {showExtractedText ? "Hide Extracted PDF Text" : "View Extracted PDF Text"}
+                    </Button>
+                  )}
+                </div>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
                 {documents.map((doc) => (

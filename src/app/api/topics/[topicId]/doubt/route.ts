@@ -7,6 +7,8 @@ import { checkDailyAiQuota } from "@/lib/security/quotas";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import type { Language } from "@/lib/types";
 
+export const maxDuration = 60;
+
 const doubtRequestSchema = z.object({
   question: z.string().trim().min(2).max(500),
   language: z.enum(["en", "hi", "hinglish"]).optional(),
@@ -54,8 +56,11 @@ export async function POST(
   ]);
 
   const sourceSet = new Set(topic.sourcePages);
-  const pageText = allPages
-    .filter((p) => sourceSet.size === 0 || sourceSet.has(p.pageNumber))
+  let matched = allPages.filter((p) => sourceSet.size === 0 || sourceSet.has(p.pageNumber));
+  if (matched.length === 0 && allPages.length > 0) {
+    matched = allPages.slice(0, 8);
+  }
+  const pageText = matched
     .map((p) => `[Page ${p.pageNumber}] ${p.extractedText}`)
     .join("\n")
     .slice(0, 4500);

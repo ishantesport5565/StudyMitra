@@ -7,6 +7,8 @@ import { repo } from "@/lib/data/repository";
 import { checkDailyAiQuota, getUserPlanLimits } from "@/lib/security/quotas";
 import type { Language, TopicContent } from "@/lib/types";
 
+export const maxDuration = 60;
+
 export async function GET(
   req: Request,
   context: { params: Promise<{ topicId: string }> }
@@ -46,9 +48,12 @@ export async function GET(
 
   const allPages = await repo.getDocumentPages(user.id, topic.subjectId);
   const sourcePageSet = new Set(topic.sourcePages);
-  const matchedPages = allPages
+  let matchedPages = allPages
     .filter((p) => sourcePageSet.size === 0 || sourcePageSet.has(p.pageNumber))
     .map((p) => ({ pageNumber: p.pageNumber, text: p.extractedText }));
+  if (matchedPages.length === 0 && allPages.length > 0) {
+    matchedPages = allPages.slice(0, 8).map((p) => ({ pageNumber: p.pageNumber, text: p.extractedText }));
+  }
 
   const ai = getAIProvider();
   const { data, usage } = await ai.generateTopicContent({

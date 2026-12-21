@@ -714,6 +714,31 @@ export const supabaseRepo = {
       .in("id", docIds);
   },
 
+  async resetForReanalysis(userId: string, subjectId: string, job: DocumentJob): Promise<void> {
+    const supa = createServiceRoleSupabaseClient();
+    const docIds = job.documentIds;
+    if (docIds.length > 0) {
+      await supa.from("document_pages").delete().in("document_id", docIds).eq("user_id", userId);
+      await supa
+        .from("documents")
+        .update({ status: "processing", error_message: null })
+        .in("id", docIds)
+        .eq("user_id", userId);
+    }
+    await supa.from("question_bank").delete().eq("subject_id", subjectId).eq("user_id", userId);
+    await supa.from("chapters").delete().eq("subject_id", subjectId).eq("user_id", userId);
+    await supa.from("document_jobs").insert({
+      id: job.id,
+      user_id: job.userId,
+      subject_id: job.subjectId,
+      document_ids: job.documentIds,
+      stage: job.stage,
+      progress_pct: job.progressPct,
+      message: job.message,
+      started_at: job.startedAt,
+    });
+  },
+
   async getProgress(userId: string, subjectId?: string): Promise<TopicProgress[]> {
     const supa = createServiceRoleSupabaseClient();
     let q = supa.from("progress").select("*").eq("user_id", userId);

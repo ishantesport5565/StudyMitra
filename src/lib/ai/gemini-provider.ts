@@ -14,6 +14,7 @@ import {
   explainBackScoreSchema,
   generatedQuestionsSchema,
   ingestResponseSchema,
+  syllabusStructureSchema,
   topicContentResponseSchema,
   topicDoubtSchema,
   writtenGradeSchema,
@@ -31,7 +32,7 @@ import type { Language } from "@/lib/types";
 
 type ContentPart =
   | { type: "text"; text: string }
-  | { type: "document"; data: string; mime_type: string }
+  | { type: "document"; data?: string; uri?: string; mime_type: string }
   | { type: "image"; data: string; mime_type: string };
 
 export class GeminiProvider implements AIProvider {
@@ -43,7 +44,8 @@ export class GeminiProvider implements AIProvider {
     this.client = new GoogleGenAI({
       apiKey: process.env.GEMINI_API_KEY,
       httpOptions: {
-        timeout: 30_000,
+        apiVersion: "v1beta",
+        timeout: 24_000,
         retryOptions: { attempts: 1 },
       },
     });
@@ -116,8 +118,8 @@ export class GeminiProvider implements AIProvider {
         } catch (err) {
           lastError = err;
           const msg = err instanceof Error ? err.message : String(err);
-          // On quota/rate-limit/unavailable errors, switch model immediately instead of retrying same model
-          if (/429|RESOURCE_EXHAUSTED|503|404|NOT_FOUND/i.test(msg)) {
+          // On quota/rate-limit/unavailable/timeout/invalid-input errors, switch model or escape immediately
+          if (/429|RESOURCE_EXHAUSTED|503|404|NOT_FOUND|400|INVALID_ARGUMENT|invalid_request|timeout|abort|ETIMEDOUT/i.test(msg)) {
             break;
           }
         }
@@ -133,68 +135,156 @@ export class GeminiProvider implements AIProvider {
     files: FileInput[],
     options: { subjectTitle: string; classLevel: string; examGoal: string; userId: string }
   ): Promise<{ data: IngestResult; usage: AIUsageMetrics }> {
-    try {
-      const parts: ContentPart[] = [
-        {
-          type: "text",
-          text: buildIngestPrompt(options.subjectTitle, options.classLevel, options.examGoal),
-        },
-      ];
+    const uploadedGeminiFileNames: string[] = [];
+    const promptText = buildIngestPrompt(options.subjectTitle, options.classLevel, options.examGoal);
+    const textSections: string[] = [promptText];
+    const mediaParts: ContentPart[] = [];
+    const preExtractedPages: IngestResult["pages"] = [];
+    let needsVisionOcr = false;
+    let nextPageNum = 1;
 
+    try {
       for (const file of files) {
         if (file.mimeType === "application/pdf") {
           const digitalPages = await extractPdfPages(file.buffer);
           const totalChars = digitalPages.reduce((s, p) => s + p.text.length, 0);
 
           if (totalChars >= 80 && digitalPages.length > 0) {
-            // Send clean extracted pages + native PDF if small enough so Gemini sees diagrams AND exact page breaks
-            const pageTextDump = digitalPages
-              .slice(0, 40)
-              .map((p) => `--- PAGE ${p.pageNumber} ---\n${p.text.slice(0, 3000)}`)
-              .join("\n\n");
-            parts.push({
-              type: "text",
-              text: wrapUntrustedDocumentText(file.fileName, pageTextDump),
+            const mappedPages = digitalPages.map((p) => {
+              const pageNum = nextPageNum++;
+              const hasHindi = /[\u0900-\u097F]/.test(p.text);
+              const hasMath = /[=∑∫√±×÷^]|\\[a-zA-Z]+/.test(p.text);
+              return {
+                pageNumber: pageNum,
+                extractedText: sanitizeAiText(p.text),
+                hasDiagrams: /figure|diagram|fig\.|graph|chart|image/i.test(p.text),
+                hasFormulas: hasMath,
+                languageDetected: hasHindi ? "hi+en" : "en",
+              };
             });
-            if (file.buffer.length <= 8 * 1024 * 1024) {
-              parts.push({
+            preExtractedPages.push(...mappedPages);
+
+            const pageTextDump = mappedPages
+              .slice(0, 60)
+              .map((p) => `--- PAGE ${p.pageNumber} ---\n${p.extractedText.slice(0, 3500)}`)
+              .join("\n\n");
+            textSections.push(wrapUntrustedDocumentText(file.fileName, pageTextDump));
+
+            // Attach native PDF when small so Gemini also sees diagrams/tables without hurting latency
+            if (file.buffer.length <= 2 * 1024 * 1024) {
+              mediaParts.push({
                 type: "document",
                 data: file.buffer.toString("base64"),
                 mime_type: "application/pdf",
               });
             }
           } else {
-            // Scanned PDF: send PDF natively for Gemini multimodal Vision OCR
-            parts.push({
-              type: "document",
-              data: file.buffer.toString("base64"),
-              mime_type: "application/pdf",
-            });
+            needsVisionOcr = true;
+            if (file.buffer.length <= 8 * 1024 * 1024) {
+              mediaParts.push({
+                type: "document",
+                data: file.buffer.toString("base64"),
+                mime_type: "application/pdf",
+              });
+            } else {
+              const uploaded = await this.client.files.upload({
+                file: new Blob([new Uint8Array(file.buffer)], { type: "application/pdf" }),
+                config: { mimeType: "application/pdf", displayName: file.fileName },
+              });
+              if (uploaded.name) uploadedGeminiFileNames.push(uploaded.name);
+              if (uploaded.uri) {
+                mediaParts.push({
+                  type: "document",
+                  uri: uploaded.uri,
+                  mime_type: "application/pdf",
+                });
+              }
+            }
           }
         } else if (file.mimeType.startsWith("image/")) {
-          parts.push({
+          needsVisionOcr = true;
+          mediaParts.push({
             type: "image",
             data: file.buffer.toString("base64"),
             mime_type: file.mimeType,
           });
         } else {
-          parts.push({
-            type: "text",
-            text: wrapUntrustedDocumentText(
-              file.fileName,
-              file.buffer.toString("utf8").slice(0, 60_000)
-            ),
+          const rawTxt = sanitizeAiText(file.buffer.toString("utf8").slice(0, 60_000));
+          const pageNum = nextPageNum++;
+          preExtractedPages.push({
+            pageNumber: pageNum,
+            extractedText: rawTxt,
+            hasDiagrams: false,
+            hasFormulas: false,
+            languageDetected: /[\u0900-\u097F]/.test(rawTxt) ? "hi+en" : "en",
           });
+          textSections.push(wrapUntrustedDocumentText(file.fileName, `--- PAGE ${pageNum} ---\n${rawTxt}`));
         }
       }
 
+      const combinedText = textSections.join("\n\n");
+      const textOnlyParts: ContentPart[] = [{ type: "text", text: combinedText }];
+      const parts: ContentPart[] = [{ type: "text", text: combinedText }, ...mediaParts];
+
+      // Fast path: when all pages already have clean extracted text, ask Gemini ONLY for syllabus chapters/topics
+      if (!needsVisionOcr && preExtractedPages.length > 0) {
+        const syllabusSchema = this.toCleanJsonSchema(syllabusStructureSchema);
+        let sylRes: { parsed: z.infer<typeof syllabusStructureSchema>; usage: AIUsageMetrics };
+        try {
+          sylRes = await this.runStructured(
+            APP_CONFIG.ai.defaultModel,
+            parts,
+            syllabusStructureSchema,
+            syllabusSchema
+          );
+        } catch (primaryErr) {
+          console.error("[GeminiProvider.ingestFiles] multimodal syllabus failed, retrying text-only:", primaryErr);
+          sylRes = await this.runStructured(
+            APP_CONFIG.ai.fastModel,
+            textOnlyParts,
+            syllabusStructureSchema,
+            syllabusSchema
+          );
+        }
+
+        return {
+          data: {
+            pages: preExtractedPages,
+            chapters: sylRes.parsed.chapters.map((ch) => ({
+              ...ch,
+              title: sanitizeAiText(ch.title),
+              summary: sanitizeAiText(ch.summary),
+              topics: ch.topics.map((t) => ({
+                ...t,
+                title: sanitizeAiText(t.title),
+                subtopics: t.subtopics.map(sanitizeAiText),
+              })),
+            })),
+          },
+          usage: sylRes.usage,
+        };
+      }
+
       const jsonSchema = this.toCleanJsonSchema(ingestResponseSchema);
-      const res = await this.runStructured(
-        APP_CONFIG.ai.defaultModel,
-        parts,
-        ingestResponseSchema,
-        jsonSchema
-      );
+      let res: { parsed: IngestResult; usage: AIUsageMetrics };
+      try {
+        res = await this.runStructured(
+          APP_CONFIG.ai.defaultModel,
+          parts,
+          ingestResponseSchema,
+          jsonSchema
+        );
+      } catch (primaryErr) {
+        console.error("[GeminiProvider.ingestFiles] multimodal vision call failed:", primaryErr);
+        if (preExtractedPages.length === 0) throw primaryErr;
+        res = await this.runStructured(
+          APP_CONFIG.ai.fastModel,
+          textOnlyParts,
+          ingestResponseSchema,
+          jsonSchema
+        );
+      }
+
       return {
         data: {
           pages: res.parsed.pages.map((p) => ({
@@ -214,9 +304,13 @@ export class GeminiProvider implements AIProvider {
         },
         usage: res.usage,
       };
-    } catch {
-      // Graceful failover to real unpdf structural parser if Gemini quota/network fails
+    } catch (err) {
+      console.error("[GeminiProvider.ingestFiles] falling back to local parser:", err);
       return this.fallback.ingestFiles(files, options);
+    } finally {
+      await Promise.allSettled(
+        uploadedGeminiFileNames.map((name) => this.client.files.delete({ name }))
+      );
     }
   }
 

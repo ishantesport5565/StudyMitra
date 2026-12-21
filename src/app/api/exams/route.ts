@@ -9,6 +9,8 @@ import { assembleExamPaper } from "@/lib/exam/question-assembly";
 import { checkDailyAiQuota, checkMonthlyExamQuota } from "@/lib/security/quotas";
 import type { Language } from "@/lib/types";
 
+export const maxDuration = 60;
+
 export async function GET(req: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -60,15 +62,23 @@ export async function POST(req: Request) {
   }
 
   // Ensure each selected topic has questions cached in the chosen language
+  const allSubjectPages =
+    selectedTopics.length > 0 ? await repo.getDocumentPages(user.id, d.subjectId) : [];
+
   for (const tp of selectedTopics) {
     const existing = await repo.getQuestions(user.id, { topicId: tp.id, language: lang });
     if (existing.length < 6) {
       const aiQuota = await checkDailyAiQuota(user);
       if (aiQuota.allowed) {
-        const pages = (await repo.getDocumentPages(user.id, tp.subjectId)).map((p) => ({
-          pageNumber: p.pageNumber,
-          text: p.extractedText,
-        }));
+        const sourceSet = new Set(tp.sourcePages);
+        let pages = allSubjectPages
+          .filter((p) => sourceSet.size === 0 || sourceSet.has(p.pageNumber))
+          .map((p) => ({ pageNumber: p.pageNumber, text: p.extractedText }));
+        if (pages.length === 0 && allSubjectPages.length > 0) {
+          pages = allSubjectPages
+            .slice(0, 8)
+            .map((p) => ({ pageNumber: p.pageNumber, text: p.extractedText }));
+        }
         const ai = getAIProvider();
         const { data, usage } = await ai.generateQuestions({
           topicTitle: tp.title,

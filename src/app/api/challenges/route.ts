@@ -7,6 +7,8 @@ import { repo } from "@/lib/data/repository";
 import { checkDailyAiQuota } from "@/lib/security/quotas";
 import type { Language } from "@/lib/types";
 
+export const maxDuration = 60;
+
 export async function GET(req: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -30,8 +32,46 @@ export async function GET(req: Request) {
   // Opt-in nickname-only leaderboard
   const leaderboard = await repo.getGlobalLeaderboard(user.id, 10);
 
-  // Build "Fix the Mistake" cards from topic or default knowledge
-  const fixMistakeItems = [
+  // Build "Fix the Mistake" cards from the student's uploaded PDF questions when available
+  const tfOrMcq = allQuestions.filter((q) => q.qType === "tf" || q.qType === "mcq").slice(0, 3);
+  const dynamicFixMistake = tfOrMcq
+    .map((q, idx) => {
+      if (q.qType === "tf") {
+        const isTrue = q.correctAnswer.trim().toLowerCase() === "true";
+        const wrongClaim = isTrue
+          ? `False statement check: "${q.prompt}" — This statement is FALSE.`
+          : q.prompt;
+        const rightFix = isTrue
+          ? `Actually TRUE: ${q.explanation}`
+          : `Actually FALSE: ${q.explanation}`;
+        return {
+          id: `fm_dyn_${idx}`,
+          statement: wrongClaim,
+          options: [
+            rightFix,
+            "No change needed — the claim as written is completely accurate.",
+            "Swap the main values so the opposite holds true.",
+          ],
+          correctFix: rightFix,
+          explanation: q.explanation,
+        };
+      }
+      const wrongOpt = q.options?.find((o) => o !== q.correctAnswer);
+      if (!wrongOpt || !q.correctAnswer) return null;
+      return {
+        id: `fm_dyn_${idx}`,
+        statement: `${q.prompt} → Wrong claim: "${wrongOpt}"`,
+        options: [q.correctAnswer, wrongOpt, ...(q.options?.filter((o) => o !== q.correctAnswer && o !== wrongOpt).slice(0, 1) ?? [])],
+        correctFix: q.correctAnswer,
+        explanation: q.explanation,
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+  const fixMistakeItems =
+    dynamicFixMistake.length > 0
+      ? dynamicFixMistake
+      : [
     {
       id: "fm_1",
       statement:

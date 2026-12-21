@@ -3,6 +3,8 @@ import { getSessionUser } from "@/lib/auth/session";
 import { repo } from "@/lib/data/repository";
 import { processDocumentJob } from "@/lib/pipeline/ingest";
 
+export const maxDuration = 60;
+
 export async function GET(
   _req: Request,
   context: { params: Promise<{ jobId: string }> }

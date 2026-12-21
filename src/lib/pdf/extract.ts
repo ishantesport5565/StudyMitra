@@ -11,7 +11,8 @@ export interface ExtractedPdfPage {
  */
 export async function extractPdfPages(buffer: Buffer): Promise<ExtractedPdfPage[]> {
   try {
-    const uint8 = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+    // Copy into an independent Uint8Array so pdfjs/unpdf never detaches the caller's Buffer
+    const uint8 = new Uint8Array(buffer);
     const result = await extractText(uint8, { mergePages: false });
     const rawPages = Array.isArray(result.text) ? result.text : [String(result.text ?? "")];
 

@@ -8,6 +8,8 @@ import { repo } from "@/lib/data/repository";
 import { checkDailyAiQuota } from "@/lib/security/quotas";
 import type { DifficultyLevel, Language, QuestionItem } from "@/lib/types";
 
+export const maxDuration = 60;
+
 export async function GET(req: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -63,9 +65,12 @@ export async function GET(req: Request) {
         if (quota.allowed) {
           const allPages = await repo.getDocumentPages(user.id, topic.subjectId);
           const sourceSet = new Set(topic.sourcePages);
-          const pages = allPages
+          let pages = allPages
             .filter((p) => sourceSet.size === 0 || sourceSet.has(p.pageNumber))
             .map((p) => ({ pageNumber: p.pageNumber, text: p.extractedText }));
+          if (pages.length === 0 && allPages.length > 0) {
+            pages = allPages.slice(0, 8).map((p) => ({ pageNumber: p.pageNumber, text: p.extractedText }));
+          }
           const ai = getAIProvider();
           const { data, usage } = await ai.generateQuestions({
             topicTitle: topic.title,

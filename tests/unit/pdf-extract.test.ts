@@ -9,7 +9,10 @@ describe("PDF Extraction & Syllabus Structuring", () => {
       "latin1"
     );
 
+    const origLen = pdfBuf.length;
     const pages = await extractPdfPages(pdfBuf);
+    expect(pdfBuf.length).toBe(origLen);
+    expect(pdfBuf.toString("base64").length).toBeGreaterThan(20);
     expect(pages.length).toBeGreaterThan(0);
     expect(pages[0].text).toContain("Thermodynamics");
 

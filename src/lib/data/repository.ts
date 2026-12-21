@@ -519,6 +519,31 @@ export const repo = {
     await supabaseRepo.failDocuments(docIds, errorMessage);
   },
 
+  async resetForReanalysis(userId: string, subjectId: string, job: DocumentJob): Promise<void> {
+    if (!this.isLiveSupabase()) {
+      const db = localRepo.readDb();
+      const docSet = new Set(job.documentIds);
+      const removedTopicIds = new Set(
+        db.topics.filter((t) => t.subjectId === subjectId).map((t) => t.id)
+      );
+      db.documentPages = db.documentPages.filter((p) => !docSet.has(p.documentId));
+      for (const d of db.documents) {
+        if (docSet.has(d.id)) {
+          d.status = "processing";
+          d.errorMessage = undefined;
+        }
+      }
+      db.chapters = db.chapters.filter((c) => c.subjectId !== subjectId);
+      db.topics = db.topics.filter((t) => t.subjectId !== subjectId);
+      db.topicContents = db.topicContents.filter((tc) => !removedTopicIds.has(tc.topicId));
+      db.questionBank = db.questionBank.filter((q) => q.subjectId !== subjectId);
+      db.documentJobs.unshift(job);
+      localRepo.writeDb(db);
+      return;
+    }
+    await supabaseRepo.resetForReanalysis(userId, subjectId, job);
+  },
+
   async getProgress(userId: string, subjectId?: string): Promise<TopicProgress[]> {
     if (!this.isLiveSupabase()) {
       const db = localRepo.readDb();
