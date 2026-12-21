@@ -12,6 +12,7 @@ import type {
 } from "./provider";
 import {
   explainBackScoreSchema,
+  extractedPageSchema,
   generatedQuestionsSchema,
   ingestResponseSchema,
   syllabusStructureSchema,
@@ -139,6 +140,7 @@ export class GeminiProvider implements AIProvider {
     const promptText = buildIngestPrompt(options.subjectTitle, options.classLevel, options.examGoal);
     const textSections: string[] = [promptText];
     const mediaParts: ContentPart[] = [];
+    const ocrMediaParts: ContentPart[] = [];
     const preExtractedPages: IngestResult["pages"] = [];
     let needsVisionOcr = false;
     let nextPageNum = 1;
@@ -181,11 +183,13 @@ export class GeminiProvider implements AIProvider {
           } else {
             needsVisionOcr = true;
             if (file.buffer.length <= 8 * 1024 * 1024) {
-              mediaParts.push({
+              const part: ContentPart = {
                 type: "document",
                 data: file.buffer.toString("base64"),
                 mime_type: "application/pdf",
-              });
+              };
+              mediaParts.push(part);
+              ocrMediaParts.push(part);
             } else {
               const uploaded = await this.client.files.upload({
                 file: new Blob([new Uint8Array(file.buffer)], { type: "application/pdf" }),
@@ -193,21 +197,25 @@ export class GeminiProvider implements AIProvider {
               });
               if (uploaded.name) uploadedGeminiFileNames.push(uploaded.name);
               if (uploaded.uri) {
-                mediaParts.push({
+                const part: ContentPart = {
                   type: "document",
                   uri: uploaded.uri,
                   mime_type: "application/pdf",
-                });
+                };
+                mediaParts.push(part);
+                ocrMediaParts.push(part);
               }
             }
           }
         } else if (file.mimeType.startsWith("image/")) {
           needsVisionOcr = true;
-          mediaParts.push({
+          const part: ContentPart = {
             type: "image",
             data: file.buffer.toString("base64"),
             mime_type: file.mimeType,
-          });
+          };
+          mediaParts.push(part);
+          ocrMediaParts.push(part);
         } else {
           const rawTxt = sanitizeAiText(file.buffer.toString("utf8").slice(0, 60_000));
           const pageNum = nextPageNum++;
@@ -220,6 +228,44 @@ export class GeminiProvider implements AIProvider {
           });
           textSections.push(wrapUntrustedDocumentText(file.fileName, `--- PAGE ${pageNum} ---\n${rawTxt}`));
         }
+      }
+
+      // If a batch mixes digital PDFs + photos/scanned PDFs, OCR only the visual files so we don't re-echo already extracted PDF text
+      if (needsVisionOcr && preExtractedPages.length > 0 && ocrMediaParts.length > 0) {
+        const ocrOnlySchemaObj = z.object({ pages: z.array(extractedPageSchema).min(1) });
+        const ocrJsonSchema = this.toCleanJsonSchema(ocrOnlySchemaObj);
+        try {
+          const ocrRes = await this.runStructured(
+            APP_CONFIG.ai.fastModel,
+            [
+              {
+                type: "text",
+                text: "Extract ALL visible text, formulas ($...$), and diagram descriptions page-by-page from these scanned PDFs/images in order.",
+              },
+              ...ocrMediaParts,
+            ],
+            ocrOnlySchemaObj,
+            ocrJsonSchema
+          );
+          const ocrMapped = ocrRes.parsed.pages.map((p) => {
+            const pNum = nextPageNum++;
+            return {
+              ...p,
+              pageNumber: pNum,
+              extractedText: sanitizeAiText(p.extractedText),
+            };
+          });
+          preExtractedPages.push(...ocrMapped);
+          textSections.push(
+            wrapUntrustedDocumentText(
+              "Uploaded Photos & Scans",
+              ocrMapped.map((p) => `--- PAGE ${p.pageNumber} ---\n${p.extractedText.slice(0, 3500)}`).join("\n\n")
+            )
+          );
+        } catch (ocrErr) {
+          console.error("[GeminiProvider.ingestFiles] visual OCR batch step failed:", ocrErr);
+        }
+        needsVisionOcr = false;
       }
 
       const combinedText = textSections.join("\n\n");
