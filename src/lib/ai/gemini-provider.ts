@@ -46,7 +46,7 @@ export class GeminiProvider implements AIProvider {
       apiKey: process.env.GEMINI_API_KEY,
       httpOptions: {
         apiVersion: "v1beta",
-        timeout: 24_000,
+        timeout: 14_000,
         retryOptions: { attempts: 1 },
       },
     });
@@ -59,7 +59,13 @@ export class GeminiProvider implements AIProvider {
   }
 
   private getModelChain(preferredModel: string): string[] {
-    const candidates = [preferredModel, APP_CONFIG.ai.fastModel, "gemini-3.5-flash-lite"];
+    const candidates = [
+      preferredModel,
+      APP_CONFIG.ai.fastModel,
+      "gemini-4-hydrogen",
+      "gemini-3.5-flash-lite",
+      "gemini-3.1-flash-lite",
+    ];
     return Array.from(new Set(candidates.filter(Boolean)));
   }
 
@@ -67,13 +73,20 @@ export class GeminiProvider implements AIProvider {
     preferredModel: string,
     input: string | ContentPart[],
     zodSchema: T,
-    jsonSchema: Record<string, unknown>
+    jsonSchema: Record<string, unknown>,
+    deadlineMs?: number
   ): Promise<{ parsed: z.infer<T>; usage: AIUsageMetrics }> {
     const models = this.getModelChain(preferredModel);
     let lastError: unknown;
 
     for (const model of models) {
+      if (deadlineMs && Date.now() > deadlineMs) {
+        throw new Error("AI processing budget exceeded");
+      }
       for (let attempt = 0; attempt <= 1; attempt++) {
+        if (deadlineMs && Date.now() > deadlineMs) {
+          throw new Error("AI processing budget exceeded");
+        }
         try {
           const interaction = await this.client.interactions.create({
             model,
@@ -137,6 +150,7 @@ export class GeminiProvider implements AIProvider {
     options: { subjectTitle: string; classLevel: string; examGoal: string; userId: string }
   ): Promise<{ data: IngestResult; usage: AIUsageMetrics }> {
     const uploadedGeminiFileNames: string[] = [];
+    const deadlineMs = Date.now() + 42_000;
     const promptText = buildIngestPrompt(options.subjectTitle, options.classLevel, options.examGoal);
     const textSections: string[] = [promptText];
     const mediaParts: ContentPart[] = [];
@@ -245,7 +259,8 @@ export class GeminiProvider implements AIProvider {
               ...ocrMediaParts,
             ],
             ocrOnlySchemaObj,
-            ocrJsonSchema
+            ocrJsonSchema,
+            deadlineMs
           );
           const ocrMapped = ocrRes.parsed.pages.map((p) => {
             const pNum = nextPageNum++;
@@ -279,9 +294,10 @@ export class GeminiProvider implements AIProvider {
         try {
           sylRes = await this.runStructured(
             APP_CONFIG.ai.defaultModel,
-            parts,
+            ocrMediaParts.length > 0 ? textOnlyParts : parts,
             syllabusStructureSchema,
-            syllabusSchema
+            syllabusSchema,
+            deadlineMs
           );
         } catch (primaryErr) {
           console.error("[GeminiProvider.ingestFiles] multimodal syllabus failed, retrying text-only:", primaryErr);
@@ -289,7 +305,8 @@ export class GeminiProvider implements AIProvider {
             APP_CONFIG.ai.fastModel,
             textOnlyParts,
             syllabusStructureSchema,
-            syllabusSchema
+            syllabusSchema,
+            deadlineMs
           );
         }
 
@@ -318,7 +335,8 @@ export class GeminiProvider implements AIProvider {
           APP_CONFIG.ai.defaultModel,
           parts,
           ingestResponseSchema,
-          jsonSchema
+          jsonSchema,
+          deadlineMs
         );
       } catch (primaryErr) {
         console.error("[GeminiProvider.ingestFiles] multimodal vision call failed:", primaryErr);
@@ -327,7 +345,8 @@ export class GeminiProvider implements AIProvider {
           APP_CONFIG.ai.fastModel,
           textOnlyParts,
           ingestResponseSchema,
-          jsonSchema
+          jsonSchema,
+          deadlineMs
         );
       }
 
