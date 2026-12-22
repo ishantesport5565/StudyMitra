@@ -19,6 +19,8 @@ import {
   Users,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProviders";
+import { useSquadVoiceRoom } from "@/hooks/useSquadVoiceRoom";
+import { SquadVoiceRoom } from "@/components/friends/SquadVoiceRoom";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -53,9 +55,16 @@ interface FriendsData {
   examRooms: ExamRoom[];
 }
 
-export function FriendsHubClient({ subjects }: { subjects: Subject[] }) {
+export function FriendsHubClient({
+  subjects,
+  currentUser,
+}: {
+  subjects: Subject[];
+  currentUser: { id: string; nickname: string };
+}) {
   const { language, toast } = useApp();
   const router = useRouter();
+  const voice = useSquadVoiceRoom(currentUser);
   const [data, setData] = useState<FriendsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"leaderboard" | "squads" | "exams">("leaderboard");
@@ -609,6 +618,14 @@ export function FriendsHubClient({ subjects }: { subjects: Subject[] }) {
                     )}
                   </Button>
                 </div>
+
+                {/* Free WebRTC Squad Voice Room */}
+                <SquadVoiceRoom
+                  squadId={squad.id}
+                  squadCode={squad.code}
+                  currentUserId={currentUser.id}
+                  voice={voice}
+                />
 
                 {/* Structured Study Nudges */}
                 <div className="space-y-2">

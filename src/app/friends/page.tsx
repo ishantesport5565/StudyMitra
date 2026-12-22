@@ -20,7 +20,10 @@ export default async function FriendsPage(context: {
 
   return (
     <AppShell user={user} subjectTitle="Friends & Study Squads">
-      <FriendsHubClient subjects={subjects} />
+      <FriendsHubClient
+        subjects={subjects}
+        currentUser={{ id: user.id, nickname: user.nickname }}
+      />
     </AppShell>
   );
 }
