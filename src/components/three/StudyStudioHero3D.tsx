@@ -64,7 +64,18 @@ export function StudyStudioHero3D() {
   const [autoRotate, setAutoRotate] = useState(true);
 
   useEffect(() => {
-    setWebglSupported(canUseWebGL());
+    if (!canUseWebGL()) return;
+    // Defer heavy Three.js WebGL initialization until browser is idle after first paint
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === "function") {
+      const id = w.requestIdleCallback(() => setWebglSupported(true), { timeout: 600 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(() => setWebglSupported(true), 250);
+    return () => window.clearTimeout(timer);
   }, []);
 
   return (

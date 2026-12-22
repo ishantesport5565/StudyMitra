@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import type { PlanSlug } from "../../../config/plans.config";
 import { createServiceRoleSupabaseClient } from "../supabase/server";
-import { createDemoSubjectBundle, DEFAULT_PLAN_RECORDS, DEMO_USER_ID } from "./seed-data";
+import { createDemoSubjectBundle, DEFAULT_PLAN_RECORDS } from "./seed-data";
 import { getFriendCodeForUser, type SharedChallenge } from "./local-repo";
 import type {
   AdminAuditLog,
@@ -400,6 +400,16 @@ export const supabaseRepo = {
       })),
       topics: (tpRows ?? []).map(mapTopic),
     };
+  },
+
+  async getAllTopicsForUser(userId: string): Promise<Topic[]> {
+    const supa = createServiceRoleSupabaseClient();
+    const { data } = await supa
+      .from("topics")
+      .select("*")
+      .eq("user_id", userId)
+      .order("order_index");
+    return (data ?? []).map(mapTopic);
   },
 
   async getTopic(userId: string, topicId: string): Promise<Topic | null> {

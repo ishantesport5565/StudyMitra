@@ -8,6 +8,21 @@ export async function proxy(request: NextRequest) {
     },
   });
 
+  // Skip middleware auth refresh on /api/* (routes check session themselves)
+  // and whenever no Supabase auth cookie exists (keeps public visits near-instant)
+  const pathname = request.nextUrl.pathname;
+  if (pathname.startsWith("/api/")) {
+    return response;
+  }
+
+  const hasSupabaseCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"));
+
+  if (!hasSupabaseCookie) {
+    return response;
+  }
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 

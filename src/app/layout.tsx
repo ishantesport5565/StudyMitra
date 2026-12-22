@@ -3,7 +3,6 @@ import { Plus_Jakarta_Sans, Noto_Sans_Devanagari, JetBrains_Mono } from "next/fo
 import "./globals.css";
 import { APP_CONFIG } from "../../config/app.config";
 import { AppProviders } from "@/components/providers/AppProviders";
-import { getPreferredLanguage } from "@/lib/auth/session";
 
 const jakarta = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
@@ -41,22 +40,20 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const initialLanguage = await getPreferredLanguage();
-
   return (
     <html
-      lang={initialLanguage === "hi" ? "hi" : "en"}
+      lang="en"
       data-scroll-behavior="smooth"
       suppressHydrationWarning
       className={`${jakarta.variable} ${devanagari.variable} ${mono.variable} h-full antialiased`}
     >
       <body className="studio-bg min-h-full text-slate-900 dark:text-slate-100">
-        <AppProviders initialLanguage={initialLanguage}>{children}</AppProviders>
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );

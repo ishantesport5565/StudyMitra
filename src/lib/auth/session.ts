@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createServerSupabaseClient, isSupabaseServerConfigured } from "../supabase/server";
@@ -9,8 +10,15 @@ import type { Language, UserProfile } from "../types";
 export const DEMO_SESSION_COOKIE = "sm_demo_session";
 export const LANGUAGE_COOKIE = "sm_lang";
 
-export async function getSessionUser(): Promise<UserProfile | null> {
+export const getSessionUser = cache(async (): Promise<UserProfile | null> => {
+  const cookieStore = await cookies();
+
   if (isSupabaseServerConfigured()) {
+    const hasAuthCookie = cookieStore
+      .getAll()
+      .some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"));
+    if (!hasAuthCookie) return null;
+
     try {
       const supa = await createServerSupabaseClient();
       const {
@@ -32,7 +40,6 @@ export async function getSessionUser(): Promise<UserProfile | null> {
   }
 
   // Local / Demo mode session resolution
-  const cookieStore = await cookies();
   const sessionUserId = cookieStore.get(DEMO_SESSION_COOKIE)?.value;
   if (!sessionUserId) return null;
 
@@ -41,7 +48,7 @@ export async function getSessionUser(): Promise<UserProfile | null> {
     profile = localRepo.upsertProfile(createDemoProfile(DEMO_USER_ID));
   }
   return profile;
-}
+});
 
 export async function requireSessionUser(nextPath?: string): Promise<UserProfile> {
   const user = await getSessionUser();

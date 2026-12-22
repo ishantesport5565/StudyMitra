@@ -340,6 +340,11 @@ export const localRepo = {
       .sort((a, b) => a.orderIndex - b.orderIndex);
     return { chapters, topics };
   },
+  getAllTopicsForUser(userId: string): Topic[] {
+    return readDb()
+      .topics.filter((t) => t.userId === userId)
+      .sort((a, b) => a.orderIndex - b.orderIndex);
+  },
   getTopic(userId: string, topicId: string): Topic | null {
     return readDb().topics.find((t) => t.id === topicId && t.userId === userId) ?? null;
   },

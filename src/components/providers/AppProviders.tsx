@@ -47,12 +47,21 @@ export function AppProviders({
         : prefersDark
           ? "dark"
           : "light";
-    setTheme(resolved);
+    queueMicrotask(() => {
+      setTheme(resolved);
+    });
     document.documentElement.classList.toggle("dark", resolved === "dark");
 
-    const savedLang = window.localStorage.getItem("sm_lang");
+    const cookieLang = document.cookie
+      .split("; ")
+      .find((row) => row.startsWith("sm_lang="))
+      ?.split("=")[1];
+    const savedLang = window.localStorage.getItem("sm_lang") || cookieLang;
     if (savedLang === "en" || savedLang === "hi" || savedLang === "hinglish") {
-      setLanguageState(savedLang);
+      queueMicrotask(() => {
+        setLanguageState(savedLang);
+      });
+      document.documentElement.lang = savedLang === "hi" ? "hi" : "en";
     }
 
     if ("serviceWorker" in navigator) {
@@ -84,6 +93,7 @@ export function AppProviders({
   const setLanguage = useCallback(
     (lang: Language) => {
       setLanguageState(lang);
+      document.documentElement.lang = lang === "hi" ? "hi" : "en";
       document.cookie = `sm_lang=${lang}; path=/; max-age=31536000; samesite=lax`;
       window.localStorage.setItem("sm_lang", lang);
       // Sync language cookie + server profile (if signed in) without triggering 401 on public pages

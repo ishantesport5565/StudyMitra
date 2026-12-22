@@ -257,6 +257,11 @@ export const repo = {
     return supabaseRepo.getSyllabus(userId, subjectId);
   },
 
+  async getAllTopicsForUser(userId: string): Promise<Topic[]> {
+    if (!this.isLiveSupabase()) return localRepo.getAllTopicsForUser(userId);
+    return supabaseRepo.getAllTopicsForUser(userId);
+  },
+
   async applySyllabusAction(
     userId: string,
     subjectId: string,

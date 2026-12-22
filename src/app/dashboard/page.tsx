@@ -8,33 +8,38 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
   const user = await requireSessionUser();
-  const [subjects, progressList, quizAttempts, examAttempts] = await Promise.all([
+  const [subjects, userTopics, progressList, quizAttempts, examAttempts] = await Promise.all([
     repo.getSubjects(user.id),
+    repo.getAllTopicsForUser(user.id),
     repo.getProgress(user.id),
     repo.getQuizAttempts(user.id),
     repo.getExamAttempts(user.id),
   ]);
 
   const progressMap = new Map<string, TopicProgress>(progressList.map((p) => [p.topicId, p]));
-  const allTopics: Array<{ subjectTitle: string; topic: Topic }> = [];
+  const topicsBySubject = new Map<string, Topic[]>();
+  userTopics.forEach((t) => {
+    const arr = topicsBySubject.get(t.subjectId) ?? [];
+    arr.push(t);
+    topicsBySubject.set(t.subjectId, arr);
+  });
 
-  const subjectSummaries = await Promise.all(
-    subjects.map(async (subject) => {
-      const { topics } = await repo.getSyllabus(user.id, subject.id);
-      topics.forEach((t) => allTopics.push({ subjectTitle: subject.title, topic: t }));
-      const completedTopics = topics.filter(
-        (t) => t.isCompleted || progressMap.get(t.id)?.completed
-      ).length;
-      const percentage =
-        topics.length > 0 ? Math.round((completedTopics / topics.length) * 100) : 0;
-      return {
-        subject,
-        totalTopics: topics.length,
-        completedTopics,
-        percentage,
-      };
-    })
-  );
+  const allTopics: Array<{ subjectTitle: string; topic: Topic }> = [];
+  const subjectSummaries = subjects.map((subject) => {
+    const topics = topicsBySubject.get(subject.id) ?? [];
+    topics.forEach((t) => allTopics.push({ subjectTitle: subject.title, topic: t }));
+    const completedTopics = topics.filter(
+      (t) => t.isCompleted || progressMap.get(t.id)?.completed
+    ).length;
+    const percentage =
+      topics.length > 0 ? Math.round((completedTopics / topics.length) * 100) : 0;
+    return {
+      subject,
+      totalTopics: topics.length,
+      completedTopics,
+      percentage,
+    };
+  });
 
   const completedTopicsTotal = allTopics.filter(
     ({ topic }) => topic.isCompleted || progressMap.get(topic.id)?.completed
