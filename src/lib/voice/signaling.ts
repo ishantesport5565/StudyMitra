@@ -21,9 +21,10 @@ export interface VoiceSignalEnvelope {
 }
 
 export interface VoiceSignalingHandlers {
+  /** Called synchronously right before tracking presence so refs are ready before the first sync event. */
+  onSessionReady?: (session: VoiceSignalingSession) => void;
   onPresenceSync: (peers: VoicePeerPresence[]) => void;
   onSignal: (envelope: VoiceSignalEnvelope) => void;
-  onSubscribed?: () => void;
   onError?: (message: string) => void;
 }
 
@@ -52,6 +53,24 @@ export async function connectVoiceSignaling(
         broadcast: { self: false },
       },
     });
+
+    const session: VoiceSignalingSession = {
+      mode: "supabase-realtime",
+      async updatePresence(next) {
+        await channel.track(next);
+      },
+      async sendSignal(envelope) {
+        await channel.send({
+          type: "broadcast",
+          event: "webrtc-signal",
+          payload: envelope,
+        });
+      },
+      async disconnect() {
+        await channel.untrack().catch(() => {});
+        await supa.removeChannel(channel).catch(() => {});
+      },
+    };
 
     const extractPeers = () => {
       const state = channel.presenceState<VoicePeerPresence>();
@@ -87,8 +106,9 @@ export async function connectVoiceSignaling(
         if (status === "SUBSCRIBED" && !settled) {
           settled = true;
           clearTimeout(timer);
+          // Register session BEFORE tracking presence so initial offers can send immediately
+          handlers.onSessionReady?.(session);
           await channel.track(initialPresence);
-          handlers.onSubscribed?.();
           resolve();
         } else if ((status === "CHANNEL_ERROR" || status === "TIMED_OUT") && !settled) {
           settled = true;
@@ -100,23 +120,7 @@ export async function connectVoiceSignaling(
       });
     });
 
-    return {
-      mode: "supabase-realtime",
-      async updatePresence(next) {
-        await channel.track(next);
-      },
-      async sendSignal(envelope) {
-        await channel.send({
-          type: "broadcast",
-          event: "webrtc-signal",
-          payload: envelope,
-        });
-      },
-      async disconnect() {
-        await channel.untrack().catch(() => {});
-        await supa.removeChannel(channel).catch(() => {});
-      },
-    };
+    return session;
   }
 
   // Local / Demo sandbox fallback via BroadcastChannel (zero external keys required)
@@ -128,11 +132,30 @@ export async function connectVoiceSignaling(
       ? new BroadcastChannel(`studymitra-voice:${squadId}`)
       : null;
 
+  const session: VoiceSignalingSession = {
+    mode: "local-broadcast",
+    async updatePresence(next) {
+      peersMap.set(next.userId, next);
+      notifyPeers();
+      bc?.postMessage({ kind: "presence", peer: next });
+    },
+    async sendSignal(envelope) {
+      bc?.postMessage({ kind: "signal", envelope });
+    },
+    async disconnect() {
+      bc?.postMessage({ kind: "leave", userId: initialPresence.userId });
+      bc?.close();
+      peersMap.clear();
+    },
+  };
+
   const notifyPeers = () => {
     handlers.onPresenceSync(
       Array.from(peersMap.values()).sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))
     );
   };
+
+  handlers.onSessionReady?.(session);
 
   if (bc) {
     bc.onmessage = (event) => {
@@ -162,22 +185,5 @@ export async function connectVoiceSignaling(
   }
 
   notifyPeers();
-  handlers.onSubscribed?.();
-
-  return {
-    mode: "local-broadcast",
-    async updatePresence(next) {
-      peersMap.set(next.userId, next);
-      notifyPeers();
-      bc?.postMessage({ kind: "presence", peer: next });
-    },
-    async sendSignal(envelope) {
-      bc?.postMessage({ kind: "signal", envelope });
-    },
-    async disconnect() {
-      bc?.postMessage({ kind: "leave", userId: initialPresence.userId });
-      bc?.close();
-      peersMap.clear();
-    },
-  };
+  return session;
 }

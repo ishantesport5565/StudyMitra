@@ -21,6 +21,7 @@ import {
 import { useApp } from "@/components/providers/AppProviders";
 import { useSquadVoiceRoom } from "@/hooks/useSquadVoiceRoom";
 import { SquadVoiceRoom } from "@/components/friends/SquadVoiceRoom";
+import { connectSquadSync, type SquadSyncController } from "@/lib/voice/squad-sync";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -84,6 +85,7 @@ export function FriendsHubClient({
   const [roomTitle, setRoomTitle] = useState("");
   const [joinRoomCode, setJoinRoomCode] = useState("");
   const handledInviteRef = useRef(false);
+  const squadSyncRef = useRef<SquadSyncController | null>(null);
 
   const loadFriends = useCallback(async () => {
     try {
@@ -147,6 +149,37 @@ export function FriendsHubClient({
     const id = setInterval(() => setTickNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
+
+  const squadIdsKey = useMemo(
+    () => (data?.squads ?? []).map((s) => s.id).sort().join(","),
+    [data?.squads]
+  );
+
+  // Real-time Squad Chat + Pomodoro Timer sync across friends via Supabase Realtime
+  useEffect(() => {
+    const ids = squadIdsKey ? squadIdsKey.split(",") : [];
+    const sync = connectSquadSync(ids, () => {
+      void loadFriends();
+    });
+    squadSyncRef.current = sync;
+    return () => {
+      sync.disconnect();
+      if (squadSyncRef.current === sync) {
+        squadSyncRef.current = null;
+      }
+    };
+  }, [squadIdsKey, loadFriends]);
+
+  // Lightweight fallback sync when viewing Squads tab in case mobile WebSocket slept
+  useEffect(() => {
+    if (activeTab !== "squads") return;
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadFriends();
+      }
+    }, 8000);
+    return () => clearInterval(id);
+  }, [activeTab, loadFriends]);
 
   const sortedLeaderboard = useMemo(() => {
     if (!data) return [];
@@ -241,6 +274,7 @@ export function FriendsHubClient({
     });
     if (res.ok) {
       await loadFriends();
+      squadSyncRef.current?.broadcastUpdate(squad.id);
       toast(
         !squad.focusTimer.running ? "25-min Focus Sprint started for squad!" : "Focus timer paused.",
         "info"
@@ -258,6 +292,7 @@ export function FriendsHubClient({
     if (res.ok) {
       setNudgeInputs((prev) => ({ ...prev, [squadId]: "" }));
       await loadFriends();
+      squadSyncRef.current?.broadcastUpdate(squadId);
     }
   }
 
@@ -627,19 +662,41 @@ export function FriendsHubClient({
                   voice={voice}
                 />
 
-                {/* Structured Study Nudges */}
-                <div className="space-y-2">
-                  <div className="flex flex-wrap gap-1.5">
-                    {["Join my 25m sprint!", "Let's do a 20-mark test!"].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => void handleSendNudge(squad.id, preset)}
-                        className="rounded-full border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-300"
-                      >
-                        {preset}
-                      </button>
-                    ))}
+                {/* Real-Time Squad Chat & Quick Study Nudges */}
+                <div className="space-y-2" data-testid={`squad-chat-${squad.code}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                      <span className="inline-flex h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                      Live Squad Chat
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {["Join my 25m sprint!", "Let's do a 20-mark test!"].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => void handleSendNudge(squad.id, preset)}
+                          className="rounded-full border border-indigo-200 bg-indigo-50/70 px-2.5 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-300"
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50/60 p-2 dark:border-slate-800 dark:bg-slate-950/60">
+                    {squad.nudges.length === 0 ? (
+                      <p className="py-2 text-center text-[11px] text-slate-400">
+                        No messages yet — say hi or start a sprint!
+                      </p>
+                    ) : (
+                      squad.nudges.slice(0, 12).map((n) => (
+                        <div key={n.id} className="rounded-lg bg-white px-2.5 py-1.5 text-xs shadow-2xs dark:bg-slate-900">
+                          <strong className="text-indigo-600 dark:text-indigo-400">
+                            {n.fromNickname}:{" "}
+                          </strong>
+                          <span className="text-slate-700 dark:text-slate-200">{n.message}</span>
+                        </div>
+                      ))
+                    )}
                   </div>
                   <form
                     onSubmit={(e) => {
@@ -649,26 +706,22 @@ export function FriendsHubClient({
                     className="flex gap-2"
                   >
                     <Input
+                      data-testid={`squad-chat-input-${squad.code}`}
                       value={nudgeInputs[squad.id] ?? ""}
                       onChange={(e) =>
                         setNudgeInputs((prev) => ({ ...prev, [squad.id]: e.target.value }))
                       }
-                      placeholder="Send a quick study update..."
+                      placeholder="Message your study squad in real time..."
                     />
-                    <Button type="submit" size="sm" variant="outline">
+                    <Button
+                      type="submit"
+                      size="sm"
+                      variant="outline"
+                      data-testid={`squad-chat-send-${squad.code}`}
+                    >
                       <Send className="h-3.5 w-3.5" />
                     </Button>
                   </form>
-                  <div className="max-h-32 space-y-1.5 overflow-y-auto pt-1">
-                    {squad.nudges.slice(0, 4).map((n) => (
-                      <div key={n.id} className="rounded-lg bg-slate-50 px-3 py-1.5 text-xs dark:bg-slate-950">
-                        <strong className="text-indigo-600 dark:text-indigo-400">
-                          {n.fromNickname}:{" "}
-                        </strong>
-                        <span className="text-slate-700 dark:text-slate-300">{n.message}</span>
-                      </div>
-                    ))}
-                  </div>
                 </div>
               </Card>
             ))}

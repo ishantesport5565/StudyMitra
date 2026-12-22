@@ -1,12 +1,30 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
-import { Loader2, Mic, MicOff, PhoneCall, PhoneOff, Radio, Volume2, VolumeX } from "lucide-react";
+import {
+  AlertTriangle,
+  Loader2,
+  Mic,
+  MicOff,
+  PhoneCall,
+  PhoneOff,
+  Radio,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { SquadVoiceRoomController } from "@/hooks/useSquadVoiceRoom";
 
-function RemoteAudioElement({ stream, muted }: { stream: MediaStream; muted: boolean }) {
+function RemoteAudioElement({
+  stream,
+  muted,
+  onAutoplayBlocked,
+}: {
+  stream: MediaStream;
+  muted: boolean;
+  onAutoplayBlocked: () => void;
+}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
@@ -14,10 +32,15 @@ function RemoteAudioElement({ stream, muted }: { stream: MediaStream; muted: boo
     if (!el) return;
     el.srcObject = stream;
     el.muted = muted;
-    void el.play().catch(() => {});
-  }, [stream, muted]);
+    el.play().catch((err: unknown) => {
+      const name = err instanceof Error ? err.name : "";
+      if (name === "NotAllowedError") {
+        onAutoplayBlocked();
+      }
+    });
+  }, [stream, muted, onAutoplayBlocked]);
 
-  return <audio ref={audioRef} autoPlay playsInline className="hidden" />;
+  return <audio ref={audioRef} data-squad-voice-audio="true" autoPlay playsInline className="hidden" />;
 }
 
 export function SquadVoiceRoom({
@@ -36,6 +59,14 @@ export function SquadVoiceRoom({
   const isConnected = isThisSquad && voice.status === "connected";
   const hasError = voice.status === "error" && voice.errorSquadId === squadId;
 
+  const remotePeers = voice.peers.filter((p) => p.userId !== currentUserId);
+  const connectedRemoteCount = remotePeers.filter(
+    (p) => voice.peerAudioStates[p.userId] === "connected"
+  ).length;
+  const checkingRemoteCount = remotePeers.filter(
+    (p) => !voice.peerAudioStates[p.userId] || voice.peerAudioStates[p.userId] === "connecting"
+  ).length;
+
   return (
     <div
       data-testid={`squad-voice-${squadCode}`}
@@ -45,14 +76,18 @@ export function SquadVoiceRoom({
         <div className="flex items-center gap-2">
           <span
             className={`inline-flex h-2 w-2 rounded-full ${
-              isConnected ? "animate-pulse bg-emerald-500" : "bg-slate-400"
+              isConnected && connectedRemoteCount > 0
+                ? "animate-pulse bg-emerald-500"
+                : isConnected
+                  ? "bg-amber-400"
+                  : "bg-slate-400"
             }`}
           />
           <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
             Squad Voice Room
           </span>
           <Badge variant="outline" className="text-[10px]">
-            {voice.turnConfigured ? "Relay Active" : "Free P2P Audio"}
+            {voice.turnConfigured ? "TURN Relay" : "Free P2P"}
           </Badge>
         </div>
 
@@ -129,10 +164,25 @@ export function SquadVoiceRoom({
 
       {isConnected && (
         <div className="space-y-2" data-testid={`voice-participants-${squadCode}`}>
+          {/* Local mic level meter so the user confirms their microphone is capturing audio */}
+          <div className="flex items-center gap-2 text-[10px] text-slate-500">
+            <span>Mic input:</span>
+            <div className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+              <div
+                className={`h-full transition-all duration-150 ${
+                  voice.muted ? "bg-rose-400" : "bg-emerald-500"
+                }`}
+                style={{ width: `${voice.muted ? 0 : Math.max(4, voice.micLevel)}%` }}
+              />
+            </div>
+            <span>{voice.muted ? "Muted" : voice.speaking ? "Speaking" : "Ready"}</span>
+          </div>
+
           <div className="flex flex-wrap items-center gap-1.5">
             {voice.peers.map((peer) => {
               const isMe = peer.userId === currentUserId;
               const isSpeaking = peer.speaking && !peer.muted;
+              const peerConn = !isMe ? voice.peerAudioStates[peer.userId] : undefined;
               return (
                 <span
                   key={peer.userId}
@@ -140,7 +190,9 @@ export function SquadVoiceRoom({
                   className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${
                     isSpeaking
                       ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:border-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-200"
-                      : "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      : peerConn === "failed"
+                        ? "border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+                        : "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   }`}
                 >
                   {peer.muted ? (
@@ -151,30 +203,62 @@ export function SquadVoiceRoom({
                     />
                   )}
                   <span>{peer.nickname}</span>
-                  {isMe && <span className="text-[10px] text-indigo-600 dark:text-indigo-400">(You)</span>}
+                  {isMe ? (
+                    <span className="text-[10px] text-indigo-600 dark:text-indigo-400">(You)</span>
+                  ) : (
+                    <span className="text-[10px] opacity-75">
+                      • {peerConn === "connected" ? "Audio Live" : peerConn === "failed" ? "NAT Blocked" : "Connecting..."}
+                    </span>
+                  )}
                 </span>
               );
             })}
           </div>
 
-          <p className="text-[11px] text-slate-500">
-            {voice.peers.length <= 1
-              ? "Waiting for squad teammates to click Join Voice..."
-              : `${voice.peers.length} students live in audio via ${
-                  voice.transportMode === "supabase-realtime" ? "Supabase P2P" : "local browser room"
-                }.`}
+          <p className="text-[11px] text-slate-500" data-testid={`voice-status-text-${squadCode}`}>
+            {remotePeers.length === 0
+              ? "Waiting for squad teammates to tap Join Voice..."
+              : connectedRemoteCount > 0
+                ? `${connectedRemoteCount + 1} students audio connected via ${
+                    voice.transportMode === "supabase-realtime" ? "Supabase WebRTC" : "local P2P"
+                  }.`
+                : checkingRemoteCount > 0
+                  ? "Connecting WebRTC peer audio..."
+                  : "Audio link could not penetrate mobile/campus firewall without a TURN relay."}
           </p>
 
+          {voice.autoplayBlocked && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={voice.unlockAudioPlayback}
+              data-testid={`unlock-audio-btn-${squadCode}`}
+              className="h-7 w-full text-xs font-bold"
+            >
+              <Volume2 className="h-3.5 w-3.5" /> Tap to Enable Friend Speaker Audio
+            </Button>
+          )}
+
           {voice.remoteStreams.map((rs) => (
-            <RemoteAudioElement key={rs.userId} stream={rs.stream} muted={voice.deafened} />
+            <RemoteAudioElement
+              key={rs.userId}
+              stream={rs.stream}
+              muted={voice.deafened}
+              onAutoplayBlocked={() => voice.markAutoplayBlocked(true)}
+            />
           ))}
         </div>
       )}
 
       {voice.natWarning && isConnected && (
-        <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-          {voice.natWarning}
-        </p>
+        <div
+          data-testid={`voice-nat-warning-${squadCode}`}
+          className="flex items-start gap-2 rounded-lg bg-amber-50 px-2.5 py-2 text-[11px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+        >
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{voice.natWarning}</span>
+        </div>
       )}
 
       {hasError && voice.error && (

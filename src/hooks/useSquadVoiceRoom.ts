@@ -10,6 +10,7 @@ import {
 } from "@/lib/voice/signaling";
 
 export type VoiceConnectionState = "idle" | "connecting" | "connected" | "error";
+export type PeerAudioState = "connecting" | "connected" | "failed";
 
 export interface RemoteAudioStream {
   userId: string;
@@ -27,12 +28,17 @@ export interface SquadVoiceRoomController {
   muted: boolean;
   deafened: boolean;
   speaking: boolean;
+  micLevel: number;
+  autoplayBlocked: boolean;
   peers: VoicePeerPresence[];
+  peerAudioStates: Record<string, PeerAudioState>;
   remoteStreams: RemoteAudioStream[];
   joinRoom: (squadId: string) => Promise<void>;
   leaveRoom: () => Promise<void>;
   toggleMute: () => void;
   toggleDeafen: () => void;
+  markAutoplayBlocked: (blocked: boolean) => void;
+  unlockAudioPlayback: () => void;
 }
 
 function formatMicError(err: unknown): string {
@@ -65,12 +71,16 @@ export function useSquadVoiceRoom(currentUser: {
   const [muted, setMuted] = useState(false);
   const [deafened, setDeafened] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [peers, setPeers] = useState<VoicePeerPresence[]>([]);
+  const [peerAudioStates, setPeerAudioStates] = useState<Record<string, PeerAudioState>>({});
   const [remoteStreams, setRemoteStreams] = useState<RemoteAudioStream[]>([]);
 
   const signalingRef = useRef<VoiceSignalingSession | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const peerConnsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const peerCheckTimersRef = useRef<Map<string, number>>(new Map());
   const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const remoteStreamsRef = useRef<Map<string, MediaStream>>(new Map());
   const presenceBaseRef = useRef<VoicePeerPresence | null>(null);
@@ -80,6 +90,19 @@ export function useSquadVoiceRoom(currentUser: {
   const vadCleanupRef = useRef<(() => void) | null>(null);
 
   const turnConfigured = hasTurnServerConfigured();
+
+  const setPeerState = useCallback((remoteUserId: string, next: PeerAudioState | null) => {
+    setPeerAudioStates((prev) => {
+      if (next === null) {
+        if (!(remoteUserId in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[remoteUserId];
+        return copy;
+      }
+      if (prev[remoteUserId] === next) return prev;
+      return { ...prev, [remoteUserId]: next };
+    });
+  }, []);
 
   const syncRemoteStreamsState = useCallback(() => {
     setRemoteStreams(
@@ -92,6 +115,12 @@ export function useSquadVoiceRoom(currentUser: {
 
   const closePeerConnection = useCallback(
     (remoteUserId: string) => {
+      const checkTimer = peerCheckTimersRef.current.get(remoteUserId);
+      if (checkTimer) {
+        window.clearTimeout(checkTimer);
+        peerCheckTimersRef.current.delete(remoteUserId);
+      }
+
       const pc = peerConnsRef.current.get(remoteUserId);
       if (pc) {
         pc.onicecandidate = null;
@@ -101,12 +130,13 @@ export function useSquadVoiceRoom(currentUser: {
         peerConnsRef.current.delete(remoteUserId);
       }
       pendingIceRef.current.delete(remoteUserId);
+      setPeerState(remoteUserId, null);
       if (remoteStreamsRef.current.has(remoteUserId)) {
         remoteStreamsRef.current.delete(remoteUserId);
         syncRemoteStreamsState();
       }
     },
-    [syncRemoteStreamsState]
+    [setPeerState, syncRemoteStreamsState]
   );
 
   const cleanupEverything = useCallback(async () => {
@@ -146,10 +176,13 @@ export function useSquadVoiceRoom(currentUser: {
     setActiveSquadId(null);
     setTransportMode(null);
     setPeers([]);
+    setPeerAudioStates({});
     setRemoteStreams([]);
     setMuted(false);
     setDeafened(false);
     setSpeaking(false);
+    setMicLevel(0);
+    setAutoplayBlocked(false);
     setNatWarning(null);
   }, [closePeerConnection, currentUser.id]);
 
@@ -173,6 +206,27 @@ export function useSquadVoiceRoom(currentUser: {
 
       const pc = new RTCPeerConnection({ iceServers: buildIceServers() });
       peerConnsRef.current.set(remoteUserId, pc);
+      setPeerState(remoteUserId, "connecting");
+
+      // Warn if WebRTC ICE stays stuck in checking (typical on strict 4G/5G CGNAT without TURN)
+      const checkTimer = window.setTimeout(() => {
+        if (
+          pc.iceConnectionState !== "connected" &&
+          pc.iceConnectionState !== "completed"
+        ) {
+          setPeerState(remoteUserId, "failed");
+          if (!turnConfigured) {
+            setNatWarning(
+              "Direct peer-to-peer audio could not connect (mobile 4G/5G CGNAT or firewall). Add a free TURN relay (Metered.ca / Cloudflare) in Vercel env or switch both devices to Wi-Fi."
+            );
+          } else {
+            setNatWarning(
+              "Audio connection timed out. Ask your friend to re-join Voice Room or check microphone permissions."
+            );
+          }
+        }
+      }, 12_000);
+      peerCheckTimersRef.current.set(remoteUserId, checkTimer);
 
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((track) => {
@@ -197,21 +251,28 @@ export function useSquadVoiceRoom(currentUser: {
       };
 
       pc.oniceconnectionstatechange = () => {
-        if (pc.iceConnectionState === "failed") {
+        const st = pc.iceConnectionState;
+        if (st === "connected" || st === "completed") {
+          const t = peerCheckTimersRef.current.get(remoteUserId);
+          if (t) {
+            window.clearTimeout(t);
+            peerCheckTimersRef.current.delete(remoteUserId);
+          }
+          setPeerState(remoteUserId, "connected");
+          setNatWarning(null);
+        } else if (st === "failed" || st === "disconnected") {
+          setPeerState(remoteUserId, "failed");
           if (!turnConfigured) {
             setNatWarning(
-              "Direct peer-to-peer audio was blocked by a strict mobile/campus firewall. Switch to Wi-Fi or configure an optional TURN relay."
+              "Direct peer-to-peer audio was blocked by a mobile/campus firewall. Configure a free TURN relay or switch to Wi-Fi."
             );
           }
-          closePeerConnection(remoteUserId);
-        } else if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") {
-          setNatWarning(null);
         }
       };
 
       return pc;
     },
-    [closePeerConnection, currentUser.id, syncRemoteStreamsState, turnConfigured]
+    [currentUser.id, setPeerState, syncRemoteStreamsState, turnConfigured]
   );
 
   const handleSignal = useCallback(
@@ -271,14 +332,12 @@ export function useSquadVoiceRoom(currentUser: {
       setPeers(nextPeers);
       const activeIds = new Set(nextPeers.map((p) => p.userId));
 
-      // Clean up peers who left
       for (const existingRemoteId of Array.from(peerConnsRef.current.keys())) {
         if (!activeIds.has(existingRemoteId)) {
           closePeerConnection(existingRemoteId);
         }
       }
 
-      // Connect deterministically to newly present peers
       for (const peer of nextPeers) {
         if (peer.userId === currentUser.id) continue;
         if (!peerConnsRef.current.has(peer.userId) && shouldInitiateOffer(currentUser.id, peer.userId)) {
@@ -286,8 +345,8 @@ export function useSquadVoiceRoom(currentUser: {
           try {
             const offer = await pc.createOffer();
             await pc.setLocalDescription(offer);
-            if (pc.localDescription) {
-              await signalingRef.current?.sendSignal({
+            if (pc.localDescription && signalingRef.current) {
+              await signalingRef.current.sendSignal({
                 from: currentUser.id,
                 to: peer.userId,
                 payload: { type: "offer", sdp: pc.localDescription.toJSON() },
@@ -304,7 +363,9 @@ export function useSquadVoiceRoom(currentUser: {
 
   const startSpeakingDetector = useCallback((stream: MediaStream) => {
     if (typeof window === "undefined") return;
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
     try {
@@ -317,6 +378,7 @@ export function useSquadVoiceRoom(currentUser: {
 
       const timer = window.setInterval(() => {
         if (mutedRef.current) {
+          setMicLevel(0);
           if (speakingRef.current) {
             speakingRef.current = false;
             setSpeaking(false);
@@ -331,7 +393,8 @@ export function useSquadVoiceRoom(currentUser: {
         let sum = 0;
         for (let i = 0; i < buf.length; i++) sum += buf[i];
         const avg = sum / buf.length;
-        const isNowSpeaking = avg > 18;
+        setMicLevel(Math.min(100, Math.round(avg * 2.2)));
+        const isNowSpeaking = avg > 12;
         if (isNowSpeaking !== speakingRef.current) {
           speakingRef.current = isNowSpeaking;
           setSpeaking(isNowSpeaking);
@@ -340,7 +403,7 @@ export function useSquadVoiceRoom(currentUser: {
             void signalingRef.current.updatePresence(presenceBaseRef.current);
           }
         }
-      }, 280);
+      }, 250);
 
       vadCleanupRef.current = () => {
         window.clearInterval(timer);
@@ -349,7 +412,7 @@ export function useSquadVoiceRoom(currentUser: {
         void ctx.close().catch(() => {});
       };
     } catch {
-      // AudioContext optional; voice call still works without activity indicator
+      // AudioContext optional; voice call still works without level meter
     }
   }, []);
 
@@ -379,7 +442,6 @@ export function useSquadVoiceRoom(currentUser: {
           video: false,
         });
 
-        // Guard in case leaveRoom was clicked while waiting for mic permission
         if (activeSquadRef.current !== squadId) {
           stream.getTracks().forEach((t) => t.stop());
           return;
@@ -396,6 +458,9 @@ export function useSquadVoiceRoom(currentUser: {
         presenceBaseRef.current = initialPresence;
 
         const session = await connectVoiceSignaling(squadId, initialPresence, {
+          onSessionReady: (readySession) => {
+            signalingRef.current = readySession;
+          },
           onPresenceSync: (list) => {
             void handlePresenceSync(list);
           },
@@ -424,7 +489,15 @@ export function useSquadVoiceRoom(currentUser: {
         setError(formatMicError(err));
       }
     },
-    [cleanupEverything, currentUser.id, currentUser.nickname, handlePresenceSync, handleSignal, startSpeakingDetector, status]
+    [
+      cleanupEverything,
+      currentUser.id,
+      currentUser.nickname,
+      handlePresenceSync,
+      handleSignal,
+      startSpeakingDetector,
+      status,
+    ]
   );
 
   const leaveRoom = useCallback(async () => {
@@ -446,6 +519,7 @@ export function useSquadVoiceRoom(currentUser: {
     if (next) {
       speakingRef.current = false;
       setSpeaking(false);
+      setMicLevel(0);
     }
     if (presenceBaseRef.current && signalingRef.current) {
       presenceBaseRef.current = {
@@ -459,6 +533,15 @@ export function useSquadVoiceRoom(currentUser: {
 
   const toggleDeafen = useCallback(() => {
     setDeafened((prev) => !prev);
+  }, []);
+
+  const unlockAudioPlayback = useCallback(() => {
+    if (typeof document === "undefined") return;
+    const audios = document.querySelectorAll<HTMLAudioElement>("audio[data-squad-voice-audio='true']");
+    audios.forEach((a) => {
+      void a.play().catch(() => {});
+    });
+    setAutoplayBlocked(false);
   }, []);
 
   useEffect(() => {
@@ -478,11 +561,16 @@ export function useSquadVoiceRoom(currentUser: {
     muted,
     deafened,
     speaking,
+    micLevel,
+    autoplayBlocked,
     peers,
+    peerAudioStates,
     remoteStreams,
     joinRoom,
     leaveRoom,
     toggleMute,
     toggleDeafen,
+    markAutoplayBlocked: setAutoplayBlocked,
+    unlockAudioPlayback,
   };
 }
