@@ -200,7 +200,7 @@ export function SubjectWorkspace({
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-sky-200/75 bg-white/80 p-5 shadow-[0_10px_30px_-14px_rgba(14,165,233,0.22)] backdrop-blur-xl sm:flex-row sm:items-center dark:border-sky-500/20 dark:bg-slate-900/75">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-extrabold">{subject.title}</h1>
@@ -253,11 +253,11 @@ export function SubjectWorkspace({
             }}
             className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center transition-colors ${
               dragOver
-                ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/30"
-                : "border-slate-300 bg-slate-50/60 dark:border-slate-700 dark:bg-slate-950/40"
+                ? "border-sky-500 bg-sky-50/75 dark:bg-sky-950/35"
+                : "border-sky-300/80 bg-sky-50/40 dark:border-sky-500/25 dark:bg-slate-950/40"
             }`}
           >
-            <UploadCloud className="mb-2 h-8 w-8 text-indigo-500" />
+            <UploadCloud className="mb-2 h-8 w-8 text-sky-500 dark:text-sky-400" />
             <p className="text-sm font-semibold">Drag & drop PDFs or textbook photos here</p>
             <p className="mt-1 text-xs text-slate-500">
               Supports printed PDFs, handwritten Hindi/English notes, tables & formulas

@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { ProgressRing } from "./ProgressRing";
 import { FirstTimeTour } from "./FirstTimeTour";
 import { ExamHistoryChart } from "@/components/exam/ExamHistoryChart";
+import { TiltCard3D } from "@/components/three/TiltCard3D";
 
 interface SubjectSummary {
   subject: Subject;
@@ -118,11 +119,15 @@ export function DashboardClient({
 
       <FirstTimeTour initialCompleted={user.tourCompleted} />
 
-      {/* Welcome Banner */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-sky-600 p-6 text-white shadow-md sm:flex-row sm:items-center">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-100">
-            <Sparkles className="h-4 w-4" />
+      {/* Welcome Banner (Option 2 Studio Gradient) */}
+      <div className="relative overflow-hidden rounded-3xl border border-sky-300/60 bg-gradient-to-r from-blue-600 via-sky-500 to-emerald-500 p-6 text-white shadow-[0_18px_45px_-16px_rgba(14,165,233,0.55)] sm:flex sm:items-center sm:justify-between dark:border-sky-400/25 dark:from-slate-900 dark:via-sky-950/90 dark:to-emerald-950/70">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -top-16 -right-12 h-52 w-52 rounded-full bg-white/15 blur-2xl dark:bg-sky-400/15"
+        />
+        <div className="relative space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-sky-100">
+            <Sparkles className="h-4 w-4 text-emerald-200 dark:text-sky-300" />
             <span>
               {t.dashboard.level} {user.level} ({user.xp} XP) • {user.examGoal || "Daily Mastery"}
             </span>
@@ -132,17 +137,17 @@ export function DashboardClient({
           </h1>
           <div className="max-w-xs space-y-1 pt-1">
             <div className="h-2 w-full overflow-hidden rounded-full bg-white/20">
-              <div className="h-full rounded-full bg-amber-300" style={{ width: `${levelPct}%` }} />
+              <div className="h-full rounded-full bg-gradient-to-r from-amber-300 to-emerald-300" style={{ width: `${levelPct}%` }} />
             </div>
-            <div className="text-[11px] text-indigo-100">
+            <div className="text-[11px] text-sky-100">
               {GAMIFICATION_CONFIG.xpPerLevel - xpIntoLevel} XP to Level {user.level + 1}
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="relative mt-4 flex flex-wrap gap-2 sm:mt-0">
           <Link href="/subjects">
-            <Button className="bg-white text-indigo-700 hover:bg-indigo-50">
+            <Button className="bg-white text-blue-700 hover:bg-sky-50 dark:bg-sky-400 dark:text-slate-950 dark:hover:bg-sky-300">
               <Plus className="h-4 w-4" /> {t.dashboard.uploadNotes}
             </Button>
           </Link>
@@ -151,31 +156,37 @@ export function DashboardClient({
 
       {/* Top 3 Stat Cards */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">{t.dashboard.currentStreak}</span>
-            <Flame className="h-4 w-4 text-amber-500" />
-          </div>
-          <div className="mt-2 text-2xl font-extrabold">
-            {user.streakDays} {t.dashboard.days}
-          </div>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">{t.dashboard.topicsDone}</span>
-            <BookOpen className="h-4 w-4 text-indigo-600" />
-          </div>
-          <div className="mt-2 text-2xl font-extrabold">{completedTopicsTotal}</div>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">{t.dashboard.quizAccuracy}</span>
-            <Target className="h-4 w-4 text-emerald-600" />
-          </div>
-          <div className="mt-2 text-2xl font-extrabold">
-            {totalQuizQuestions > 0 ? `${quizAccuracy}%` : "—"}
-          </div>
-        </Card>
+        <TiltCard3D intensity={5}>
+          <Card className="p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-500">{t.dashboard.currentStreak}</span>
+              <Flame className="h-4 w-4 text-amber-500" />
+            </div>
+            <div className="mt-2 text-2xl font-extrabold">
+              {user.streakDays} {t.dashboard.days}
+            </div>
+          </Card>
+        </TiltCard3D>
+        <TiltCard3D intensity={5}>
+          <Card className="p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-500">{t.dashboard.topicsDone}</span>
+              <BookOpen className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+            </div>
+            <div className="mt-2 text-2xl font-extrabold">{completedTopicsTotal}</div>
+          </Card>
+        </TiltCard3D>
+        <TiltCard3D intensity={5}>
+          <Card className="p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-500">{t.dashboard.quizAccuracy}</span>
+              <Target className="h-4 w-4 text-emerald-500" />
+            </div>
+            <div className="mt-2 text-2xl font-extrabold">
+              {totalQuizQuestions > 0 ? `${quizAccuracy}%` : "—"}
+            </div>
+          </Card>
+        </TiltCard3D>
       </div>
 
       {/* Continue Studying & Revise Today */}
@@ -278,31 +289,33 @@ export function DashboardClient({
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
             {subjectSummaries.map(({ subject, totalTopics, completedTopics, percentage }) => (
-              <Card key={subject.id} className="p-5 transition-shadow hover:shadow-md">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="truncate text-base font-extrabold">{subject.title}</h3>
-                      {subject.isDemo && <Badge variant="success">{t.dashboard.demoTag}</Badge>}
+              <TiltCard3D key={subject.id} intensity={6}>
+                <Card className="p-5 transition-shadow hover:shadow-lg">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <h3 className="truncate text-base font-extrabold">{subject.title}</h3>
+                        {subject.isDemo && <Badge variant="success">{t.dashboard.demoTag}</Badge>}
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        {completedTopics} / {totalTopics} topics completed
+                      </p>
+                      <div className="pt-2">
+                        <Link href={`/subjects/${subject.id}`}>
+                          <Button variant="outline" size="sm">
+                            {t.dashboard.openSubject} <ArrowRight className="h-3.5 w-3.5" />
+                          </Button>
+                        </Link>
+                      </div>
                     </div>
-                    <p className="text-xs text-slate-500">
-                      {completedTopics} / {totalTopics} topics completed
-                    </p>
-                    <div className="pt-2">
-                      <Link href={`/subjects/${subject.id}`}>
-                        <Button variant="outline" size="sm">
-                          {t.dashboard.openSubject} <ArrowRight className="h-3.5 w-3.5" />
-                        </Button>
-                      </Link>
-                    </div>
-                  </div>
 
-                  <ProgressRing
-                    percentage={percentage}
-                    color={subject.accentColor || "#4f46e5"}
-                  />
-                </div>
-              </Card>
+                    <ProgressRing
+                      percentage={percentage}
+                      color={subject.accentColor || "#0ea5e9"}
+                    />
+                  </div>
+                </Card>
+              </TiltCard3D>
             ))}
           </div>
         )}

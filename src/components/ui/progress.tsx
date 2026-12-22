@@ -18,13 +18,13 @@ export function Progress({
       aria-valuemin={0}
       aria-valuemax={100}
       className={cn(
-        "relative h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800",
+        "relative h-2.5 w-full overflow-hidden rounded-full bg-sky-100/90 dark:bg-slate-800/90",
         className
       )}
     >
       <div
         className={cn(
-          "h-full rounded-full bg-indigo-600 transition-all duration-300 dark:bg-indigo-500",
+          "h-full rounded-full bg-gradient-to-r from-blue-600 via-sky-500 to-emerald-500 transition-all duration-300 dark:from-sky-400 dark:via-cyan-400 dark:to-emerald-400",
           indicatorClassName
         )}
         style={{ width: `${safe}%` }}

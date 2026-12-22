@@ -55,7 +55,7 @@ export default async function RootLayout({
       suppressHydrationWarning
       className={`${jakarta.variable} ${devanagari.variable} ${mono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <body className="studio-bg min-h-full text-slate-900 dark:text-slate-100">
         <AppProviders initialLanguage={initialLanguage}>{children}</AppProviders>
       </body>
     </html>

@@ -85,7 +85,7 @@ export function AppShell({
           className="flex items-center gap-2.5 rounded-xl px-2 py-1.5"
           onClick={() => setDrawerOpen(false)}
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-sky-500 text-white shadow-xs">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-sky-500 to-emerald-400 text-white shadow-[0_6px_16px_-4px_rgba(14,165,233,0.55)]">
             <Sparkles className="h-5 w-5" />
           </div>
           <div>
@@ -110,10 +110,10 @@ export function AppShell({
                 href={item.href}
                 onClick={() => setDrawerOpen(false)}
                 className={cn(
-                  "flex min-h-[42px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-colors",
+                  "flex min-h-[42px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-all",
                   active
-                    ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                    ? "border border-sky-200/80 bg-gradient-to-r from-sky-50 to-blue-50 text-sky-700 shadow-xs dark:border-sky-400/25 dark:from-sky-500/15 dark:to-cyan-500/10 dark:text-sky-300"
+                    : "text-slate-600 hover:bg-sky-50/60 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white"
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -175,8 +175,8 @@ export function AppShell({
                           className={cn(
                             "flex items-start gap-2 rounded-xl px-2.5 py-2 text-xs font-medium transition-colors",
                             isActive
-                              ? "bg-indigo-600 text-white shadow-xs"
-                              : "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                              ? "bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-xs dark:from-sky-500 dark:to-cyan-400 dark:text-slate-950 dark:font-bold"
+                              : "text-slate-700 hover:bg-sky-50/70 dark:text-slate-300 dark:hover:bg-slate-800/70"
                           )}
                         >
                           <CheckCircle2
@@ -224,9 +224,9 @@ export function AppShell({
   );
 
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="studio-bg flex min-h-screen text-slate-900 dark:text-slate-100">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-72 shrink-0 border-r border-slate-200 bg-white lg:block dark:border-slate-800 dark:bg-slate-900">
+      <aside className="hidden w-72 shrink-0 border-r border-sky-200/70 bg-white/75 backdrop-blur-xl lg:block dark:border-sky-500/15 dark:bg-slate-950/70">
         <div className="sticky top-0 h-screen overflow-y-auto">{sidebarBody}</div>
       </aside>
 
@@ -237,7 +237,7 @@ export function AppShell({
             className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"
             onClick={() => setDrawerOpen(false)}
           />
-          <aside className="relative z-10 flex h-full w-80 max-w-[85vw] flex-col bg-white shadow-2xl dark:bg-slate-900">
+          <aside className="relative z-10 flex h-full w-80 max-w-[85vw] flex-col border-r border-sky-200/70 bg-white/90 shadow-2xl backdrop-blur-xl dark:border-sky-500/20 dark:bg-slate-950/90">
             <button
               type="button"
               onClick={() => setDrawerOpen(false)}
@@ -253,7 +253,7 @@ export function AppShell({
 
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white/90 px-3 py-2.5 backdrop-blur-md sm:px-6 dark:border-slate-800 dark:bg-slate-900/90">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-sky-200/70 bg-white/75 px-3 py-2.5 backdrop-blur-xl sm:px-6 dark:border-sky-500/15 dark:bg-slate-950/75">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
@@ -283,7 +283,7 @@ export function AppShell({
           {children}
         </main>
 
-        <footer className="border-t border-slate-200/70 bg-white/60 px-4 py-3 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
+        <footer className="border-t border-sky-200/60 bg-white/55 px-4 py-3 text-center text-xs text-slate-500 backdrop-blur-md dark:border-sky-500/15 dark:bg-slate-950/55 dark:text-slate-400">
           {t.common.aiDisclaimer}
         </footer>
       </div>
@@ -291,7 +291,7 @@ export function AppShell({
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed right-0 bottom-0 left-0 z-30 flex items-center justify-around border-t border-slate-200 bg-white/95 px-2 py-1.5 backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        className="fixed right-0 bottom-0 left-0 z-30 flex items-center justify-around border-t border-sky-200/70 bg-white/85 px-2 py-1.5 backdrop-blur-xl lg:hidden dark:border-sky-500/20 dark:bg-slate-950/85"
       >
         {navItems.slice(0, 4).map((item) => {
           const Icon = item.icon;

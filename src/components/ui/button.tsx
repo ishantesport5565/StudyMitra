@@ -8,17 +8,17 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-indigo-600 text-white shadow-sm hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600",
+          "bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-500 text-white shadow-[0_8px_20px_-6px_rgba(14,165,233,0.55)] hover:brightness-105 dark:from-sky-400 dark:via-cyan-400 dark:to-emerald-400 dark:text-slate-950 dark:font-bold dark:shadow-[0_8px_22px_-6px_rgba(56,189,248,0.45)]",
         secondary:
-          "bg-slate-100 text-slate-900 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700",
+          "border border-sky-200/80 bg-sky-50/90 text-slate-900 hover:bg-sky-100/90 dark:border-sky-500/25 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:bg-slate-800",
         outline:
-          "border border-slate-200 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800",
+          "border border-sky-200/80 bg-white/75 text-slate-800 backdrop-blur-md hover:bg-sky-50/80 dark:border-sky-500/25 dark:bg-slate-900/65 dark:text-slate-100 dark:hover:bg-slate-800/80",
         ghost:
-          "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800",
+          "text-slate-700 hover:bg-sky-50/80 dark:text-slate-200 dark:hover:bg-slate-800/70",
         destructive:
-          "bg-rose-600 text-white hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-600",
+          "bg-gradient-to-r from-rose-600 to-pink-600 text-white shadow-sm hover:brightness-105 dark:from-rose-500 dark:to-pink-500",
         success:
-          "bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-600",
+          "bg-gradient-to-r from-emerald-600 to-teal-500 text-white shadow-sm hover:brightness-105 dark:from-emerald-400 dark:to-teal-400 dark:text-slate-950 dark:font-bold",
       },
       size: {
         default: "px-4 py-2.5",

@@ -26,6 +26,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MathText } from "@/components/common/MathText";
 import { ZeroSignupPreview } from "@/components/landing/ZeroSignupPreview";
+import { StudyStudioHero3D } from "@/components/three/StudyStudioHero3D";
+import { TiltCard3D } from "@/components/three/TiltCard3D";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import type { Language } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -113,28 +115,28 @@ export function LandingInteractive({ plans }: { plans: PlanDefinition[] }) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="studio-bg min-h-screen text-slate-900 dark:text-slate-100">
       {/* Sticky Navbar */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/85">
+      <header className="sticky top-0 z-40 border-b border-sky-200/70 bg-white/75 backdrop-blur-xl dark:border-sky-500/20 dark:bg-slate-950/75">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-sky-500 text-white shadow-xs">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-sky-500 to-emerald-400 text-white shadow-[0_6px_16px_-4px_rgba(14,165,233,0.55)]">
               <Sparkles className="h-5 w-5" />
             </div>
             <span className="text-lg font-extrabold tracking-tight">{APP_CONFIG.appName}</span>
           </Link>
 
           <nav className="hidden items-center gap-6 text-sm font-semibold text-slate-600 md:flex dark:text-slate-300">
-            <a href="#how-it-works" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+            <a href="#how-it-works" className="hover:text-sky-600 dark:hover:text-sky-400">
               How it works
             </a>
-            <a href="#languages" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+            <a href="#languages" className="hover:text-sky-600 dark:hover:text-sky-400">
               3 Languages
             </a>
-            <a href="#pricing" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+            <a href="#pricing" className="hover:text-sky-600 dark:hover:text-sky-400">
               Pricing
             </a>
-            <a href="#faq" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+            <a href="#faq" className="hover:text-sky-600 dark:hover:text-sky-400">
               FAQ
             </a>
           </nav>
@@ -156,8 +158,8 @@ export function LandingInteractive({ plans }: { plans: PlanDefinition[] }) {
         </div>
       </header>
 
-      {/* Hero Section */}
-      <section className="relative overflow-hidden border-b border-slate-200/70 bg-gradient-to-b from-indigo-50/70 via-white to-slate-50 px-4 pt-12 pb-16 sm:px-6 sm:pt-16 sm:pb-24 dark:border-slate-800 dark:from-indigo-950/30 dark:via-slate-950 dark:to-slate-950">
+      {/* Hero Section (Option 2: Interactive WebGL 3D Studio) */}
+      <section className="relative overflow-hidden border-b border-sky-200/60 px-4 pt-10 pb-14 sm:px-6 sm:pt-14 sm:pb-20 dark:border-sky-500/15">
         <div className="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-6">
             <Badge className="px-3 py-1 text-xs">
@@ -165,7 +167,7 @@ export function LandingInteractive({ plans }: { plans: PlanDefinition[] }) {
             </Badge>
             <h1 className="text-3xl leading-tight font-extrabold tracking-tight text-slate-900 sm:text-5xl dark:text-white">
               Turn messy PDFs & note photos into{" "}
-              <span className="bg-gradient-to-r from-indigo-600 to-sky-500 bg-clip-text text-transparent dark:from-indigo-400 dark:to-sky-400">
+              <span className="studio-gradient-text">
                 crystal-clear topics, games & exams.
               </span>
             </h1>
@@ -200,79 +202,83 @@ export function LandingInteractive({ plans }: { plans: PlanDefinition[] }) {
             </div>
           </div>
 
-          {/* Interactive Live Topic Preview Card */}
-          <div className="lg:col-span-6" id="languages">
-            <Card className="overflow-hidden border-indigo-200/80 shadow-xl dark:border-indigo-900/60">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-100/80 px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
-                  <Languages className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-                  <span>Try switching language live:</span>
-                </div>
-                <div className="flex gap-1 rounded-lg bg-white p-0.5 shadow-xs dark:bg-slate-800">
-                  {(["en", "hi", "hinglish"] as const).map((lang) => (
-                    <button
-                      key={lang}
-                      type="button"
-                      onClick={() => setLanguage(lang)}
-                      className={cn(
-                        "rounded-md px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer",
-                        language === lang
-                          ? "bg-indigo-600 text-white"
-                          : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
-                      )}
-                    >
-                      {lang === "en" ? "English" : lang === "hi" ? "हिंदी" : "Hinglish"}
-                    </button>
-                  ))}
-                </div>
-              </div>
+          {/* Interactive 3D WebGL Book & Prism Studio + Live Language Card */}
+          <div className="space-y-5 lg:col-span-6" id="languages">
+            <StudyStudioHero3D />
 
-              <CardContent className="space-y-4 p-5 devanagari-safe">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <Badge variant="success" className="mb-1.5">
-                      {preview.pageRef}
-                    </Badge>
-                    <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
-                      {preview.topicTitle}
-                    </h2>
+            <TiltCard3D intensity={5}>
+              <Card className="overflow-hidden border-sky-200/80 shadow-xl dark:border-sky-500/25">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-200/60 bg-sky-50/75 px-4 py-3 dark:border-sky-500/20 dark:bg-slate-900/80">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+                    <Languages className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                    <span>Try switching language live:</span>
+                  </div>
+                  <div className="flex gap-1 rounded-lg bg-white/90 p-0.5 shadow-xs dark:bg-slate-800">
+                    {(["en", "hi", "hinglish"] as const).map((lang) => (
+                      <button
+                        key={lang}
+                        type="button"
+                        onClick={() => setLanguage(lang)}
+                        className={cn(
+                          "rounded-md px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer",
+                          language === lang
+                            ? "bg-gradient-to-r from-blue-600 to-sky-500 text-white dark:from-sky-400 dark:to-emerald-400 dark:text-slate-950"
+                            : "text-slate-600 hover:bg-sky-50 dark:text-slate-300 dark:hover:bg-slate-700"
+                        )}
+                      >
+                        {lang === "en" ? "English" : lang === "hi" ? "हिंदी" : "Hinglish"}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
-                {/* Simulated 6-tab bar */}
-                <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1 text-[11px] font-semibold sm:grid-cols-6 dark:bg-slate-800">
-                  <span className="rounded-lg bg-white py-1.5 text-center text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300">
-                    Learn
-                  </span>
-                  <span className="py-1.5 text-center text-slate-600 dark:text-slate-400">Summary</span>
-                  <span className="py-1.5 text-center text-slate-600 dark:text-slate-400">Quiz</span>
-                  <span className="py-1.5 text-center text-slate-600 dark:text-slate-400">Challenge</span>
-                  <span className="py-1.5 text-center text-slate-600 dark:text-slate-400">Game</span>
-                  <span className="py-1.5 text-center text-slate-600 dark:text-slate-400">Exam 20m</span>
-                </div>
-
-                <div className="rounded-xl bg-indigo-50/70 p-3.5 text-sm dark:bg-indigo-950/40">
-                  <div className="mb-1 text-xs font-bold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
-                    Why does this matter?
+                <CardContent className="space-y-3.5 p-4 sm:p-5 devanagari-safe">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <Badge variant="success" className="mb-1.5">
+                        {preview.pageRef}
+                      </Badge>
+                      <h2 className="text-base font-extrabold text-slate-900 sm:text-lg dark:text-white">
+                        {preview.topicTitle}
+                      </h2>
+                    </div>
                   </div>
-                  <p className="text-slate-700 dark:text-slate-200">{preview.why}</p>
-                </div>
 
-                <div className="rounded-xl border border-slate-200 bg-white p-3.5 text-sm dark:border-slate-800 dark:bg-slate-950">
-                  <div className="mb-1 text-xs font-bold text-amber-600 dark:text-amber-400">
-                    Everyday Analogy
+                  {/* Simulated 6-tab bar */}
+                  <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-sky-50/90 p-1 text-[11px] font-semibold sm:grid-cols-6 dark:bg-slate-800/80">
+                    <span className="rounded-lg bg-white py-1.5 text-center text-sky-700 shadow-xs dark:bg-sky-500/20 dark:text-sky-300">
+                      Learn
+                    </span>
+                    <span className="py-1.5 text-center text-slate-600 dark:text-slate-400">Summary</span>
+                    <span className="py-1.5 text-center text-slate-600 dark:text-slate-400">Quiz</span>
+                    <span className="py-1.5 text-center text-slate-600 dark:text-slate-400">Challenge</span>
+                    <span className="py-1.5 text-center text-slate-600 dark:text-slate-400">Game</span>
+                    <span className="py-1.5 text-center text-slate-600 dark:text-slate-400">Exam 20m</span>
                   </div>
-                  <p className="text-slate-700 dark:text-slate-300">{preview.analogy}</p>
-                  <div className="mt-2 rounded-lg bg-slate-50 px-3 py-1.5 text-center dark:bg-slate-900">
-                    <MathText text={preview.formula} />
-                  </div>
-                </div>
 
-                <div className="rounded-xl bg-emerald-50/80 px-3.5 py-2.5 text-xs font-medium text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
-                  <strong>Memory Trick:</strong> {preview.mnemonic}
-                </div>
-              </CardContent>
-            </Card>
+                  <div className="rounded-xl border border-sky-200/70 bg-sky-50/70 p-3.5 text-sm dark:border-sky-500/20 dark:bg-sky-950/30">
+                    <div className="mb-1 text-xs font-bold uppercase tracking-wide text-sky-700 dark:text-sky-300">
+                      Why does this matter?
+                    </div>
+                    <p className="text-slate-700 dark:text-slate-200">{preview.why}</p>
+                  </div>
+
+                  <div className="rounded-xl border border-sky-200/60 bg-white/90 p-3.5 text-sm dark:border-slate-800 dark:bg-slate-950/80">
+                    <div className="mb-1 text-xs font-bold text-amber-600 dark:text-amber-400">
+                      Everyday Analogy
+                    </div>
+                    <p className="text-slate-700 dark:text-slate-300">{preview.analogy}</p>
+                    <div className="mt-2 rounded-lg bg-sky-50/70 px-3 py-1.5 text-center dark:bg-slate-900">
+                      <MathText text={preview.formula} />
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/80 px-3.5 py-2.5 text-xs font-medium text-emerald-900 dark:border-emerald-500/20 dark:bg-emerald-950/40 dark:text-emerald-200">
+                    <strong>Memory Trick:</strong> {preview.mnemonic}
+                  </div>
+                </CardContent>
+              </Card>
+            </TiltCard3D>
           </div>
         </div>
       </section>
@@ -351,19 +357,21 @@ export function LandingInteractive({ plans }: { plans: PlanDefinition[] }) {
           ].map((item) => {
             const Icon = item.icon;
             return (
-              <Card key={item.step} className="p-2">
-                <CardHeader>
-                  <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <CardTitle>{item.step}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                    {item.desc}
-                  </p>
-                </CardContent>
-              </Card>
+              <TiltCard3D key={item.step}>
+                <Card className="h-full p-2">
+                  <CardHeader>
+                    <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600/15 via-sky-500/20 to-emerald-400/20 text-sky-600 dark:text-sky-300">
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <CardTitle>{item.step}</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                      {item.desc}
+                    </p>
+                  </CardContent>
+                </Card>
+              </TiltCard3D>
             );
           })}
         </div>
@@ -397,7 +405,7 @@ export function LandingInteractive({ plans }: { plans: PlanDefinition[] }) {
       {/* Pricing Section (Config-driven) */}
       <section
         id="pricing"
-        className="border-y border-slate-200/80 bg-white px-4 py-16 sm:px-6 dark:border-slate-800 dark:bg-slate-900/50"
+        className="border-y border-sky-200/60 bg-white/55 px-4 py-16 backdrop-blur-md sm:px-6 dark:border-sky-500/15 dark:bg-slate-950/55"
       >
         <div className="mx-auto max-w-6xl">
           <div className="mb-10 text-center">
@@ -410,14 +418,14 @@ export function LandingInteractive({ plans }: { plans: PlanDefinition[] }) {
 
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {plans.map((plan) => (
-              <Card
-                key={plan.slug}
-                className={cn(
-                  "flex flex-col justify-between p-6",
-                  plan.highlighted &&
-                    "border-2 border-indigo-600 shadow-lg dark:border-indigo-400"
-                )}
-              >
+              <TiltCard3D key={plan.slug}>
+                <Card
+                  className={cn(
+                    "flex h-full flex-col justify-between p-6",
+                    plan.highlighted &&
+                      "border-2 border-sky-500 shadow-[0_14px_40px_-14px_rgba(14,165,233,0.45)] dark:border-sky-400"
+                  )}
+                >
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-lg font-extrabold">{plan.name}</h3>
@@ -453,6 +461,7 @@ export function LandingInteractive({ plans }: { plans: PlanDefinition[] }) {
                   </Button>
                 </Link>
               </Card>
+              </TiltCard3D>
             ))}
           </div>
         </div>

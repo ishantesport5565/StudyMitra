@@ -17,6 +17,53 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Option 2: Interactive WebGL 3D Studio — Light Ice-Sky & Dark Obsidian Grid Backgrounds */
+.studio-bg {
+  background-color: #f5f8ff;
+  background-image:
+    radial-gradient(at 15% 10%, rgba(56, 189, 248, 0.16) 0px, transparent 50%),
+    radial-gradient(at 85% 15%, rgba(52, 211, 153, 0.12) 0px, transparent 45%),
+    radial-gradient(at 50% 85%, rgba(37, 99, 235, 0.10) 0px, transparent 55%),
+    linear-gradient(to right, rgba(14, 165, 233, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(14, 165, 233, 0.05) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
+.dark .studio-bg {
+  background-color: #05070e;
+  background-image:
+    radial-gradient(at 20% 8%, rgba(56, 189, 248, 0.18) 0px, transparent 50%),
+    radial-gradient(at 82% 14%, rgba(52, 211, 153, 0.14) 0px, transparent 45%),
+    radial-gradient(at 50% 90%, rgba(37, 99, 235, 0.14) 0px, transparent 55%),
+    linear-gradient(to right, rgba(56, 189, 248, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.055) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
+.studio-gradient-text {
+  background-image: linear-gradient(120deg, #2563eb 0%, #0ea5e9 50%, #10b981 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.dark .studio-gradient-text {
+  background-image: linear-gradient(120deg, #60a5fa 0%, #38bdf8 50%, #34d399 100%);
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 5.5s ease-in-out infinite;
+}
+
 /* Ensure Devanagari text gets comfortable line height & never clips matras */
 :lang(hi),
 .devanagari-safe {
@@ -35,5 +82,8 @@ body {
   main {
     padding: 0 !important;
     max-width: 100% !important;
+  }
+  .studio-bg {
+    background: #ffffff !important;
   }
 }

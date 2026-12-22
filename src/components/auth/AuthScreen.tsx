@@ -309,10 +309,10 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10 dark:bg-slate-950">
+    <div className="studio-bg flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-md space-y-5">
         <Link href="/" className="flex items-center justify-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-sky-500 text-white">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-sky-500 to-emerald-400 text-white shadow-[0_6px_18px_-4px_rgba(14,165,233,0.55)]">
             <Sparkles className="h-5 w-5" />
           </div>
           <span className="text-xl font-extrabold">{APP_CONFIG.appName}</span>

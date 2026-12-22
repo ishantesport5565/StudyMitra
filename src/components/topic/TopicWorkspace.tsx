@@ -187,7 +187,7 @@ export function TopicWorkspace({
       {/* Topic Header */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-          <Link href={`/subjects/${subjectId}`} className="font-semibold text-indigo-600 hover:underline">
+          <Link href={`/subjects/${subjectId}`} className="font-semibold text-sky-600 hover:underline dark:text-sky-400">
             ← Syllabus
           </Link>
           {topic.sourcePages.length > 0 && (
@@ -204,7 +204,7 @@ export function TopicWorkspace({
       <div
         role="tablist"
         aria-label="Topic sections"
-        className="flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
+        className="flex gap-1.5 overflow-x-auto rounded-2xl border border-sky-200/80 bg-white/80 p-1.5 shadow-xs backdrop-blur-xl dark:border-sky-500/20 dark:bg-slate-900/75"
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -219,8 +219,8 @@ export function TopicWorkspace({
               className={cn(
                 "flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all sm:text-sm cursor-pointer",
                 active
-                  ? "bg-indigo-600 text-white shadow-xs"
-                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                  ? "bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-500 text-white shadow-[0_6px_16px_-4px_rgba(14,165,233,0.5)] dark:from-sky-400 dark:to-emerald-400 dark:text-slate-950"
+                  : "text-slate-600 hover:bg-sky-50/80 dark:text-slate-300 dark:hover:bg-slate-800/70"
               )}
             >
               <Icon className="h-4 w-4" />
@@ -325,7 +325,7 @@ export function TopicWorkspace({
       )}
 
       {/* Sticky Bottom Topic Navigation Bar */}
-      <div className="no-print fixed right-0 bottom-14 left-0 z-20 border-t border-slate-200 bg-white/95 px-3 py-2.5 backdrop-blur-md lg:bottom-0 lg:left-72 dark:border-slate-800 dark:bg-slate-900/95">
+      <div className="no-print fixed right-0 bottom-14 left-0 z-20 border-t border-sky-200/70 bg-white/85 px-3 py-2.5 backdrop-blur-xl lg:bottom-0 lg:left-72 dark:border-sky-500/20 dark:bg-slate-950/85">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-2">
           {prevTopic ? (
             <Link href={`/subjects/${subjectId}/topics/${prevTopic.id}`}>

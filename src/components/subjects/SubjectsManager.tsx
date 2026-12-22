@@ -217,7 +217,7 @@ export function SubjectsManager({
                 />
               </div>
 
-              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-4 dark:border-slate-700 dark:bg-slate-950/40">
+              <div className="rounded-xl border border-dashed border-sky-300 bg-sky-50/50 p-4 dark:border-sky-500/30 dark:bg-slate-950/40">
                 <input
                   ref={fileRef}
                   type="file"
@@ -298,13 +298,13 @@ export function SubjectsManager({
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {subjects.map((sub) => (
-            <Card key={sub.id} className="flex flex-col justify-between">
+            <Card key={sub.id} className="flex flex-col justify-between transition-transform duration-200 hover:-translate-y-0.5">
               <CardHeader>
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
-                      style={{ backgroundColor: sub.accentColor || "#4F46E5" }}
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-sky-500 to-emerald-400 text-white shadow-[0_6px_14px_-4px_rgba(14,165,233,0.5)]"
+                      style={sub.accentColor ? { background: `linear-gradient(135deg, ${sub.accentColor}, #0ea5e9)` } : undefined}
                     >
                       <BookOpen className="h-5 w-5" />
                     </div>

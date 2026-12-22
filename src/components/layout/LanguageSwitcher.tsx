@@ -21,7 +21,7 @@ export function LanguageSwitcher({
     <div
       role="group"
       aria-label="Study language selector"
-      className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800/80"
+      className="inline-flex items-center gap-0.5 rounded-xl border border-sky-200/80 bg-sky-50/80 p-1 backdrop-blur-md dark:border-sky-500/20 dark:bg-slate-900/75"
     >
       {!compact && <Languages className="mx-1.5 hidden h-4 w-4 text-slate-500 sm:block dark:text-slate-400" />}
       {ORDER.map((lang) => {
@@ -38,7 +38,7 @@ export function LanguageSwitcher({
             className={cn(
               "min-h-[32px] rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer",
               active
-                ? "bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300"
+                ? "bg-white text-sky-700 shadow-xs dark:bg-sky-500/20 dark:text-sky-300"
                 : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
             )}
           >

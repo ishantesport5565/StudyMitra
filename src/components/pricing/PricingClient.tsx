@@ -127,25 +127,25 @@ export function PricingClient({ user, plans, quotas }: PricingClientProps) {
           Your Current Usage
         </div>
         <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-          <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950">
+          <div className="rounded-xl border border-sky-200/70 bg-sky-50/70 p-3 dark:border-sky-500/20 dark:bg-slate-950/70">
             <div className="text-slate-500">Custom Subjects</div>
             <div className="mt-1 text-base font-extrabold">
               {quotas.subjectsUsed} / {quotas.subjectsLimit}
             </div>
           </div>
-          <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950">
+          <div className="rounded-xl border border-sky-200/70 bg-sky-50/70 p-3 dark:border-sky-500/20 dark:bg-slate-950/70">
             <div className="text-slate-500">Monthly Uploads</div>
             <div className="mt-1 text-base font-extrabold">
               {quotas.uploadsUsed} / {quotas.uploadsLimit}
             </div>
           </div>
-          <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950">
+          <div className="rounded-xl border border-sky-200/70 bg-sky-50/70 p-3 dark:border-sky-500/20 dark:bg-slate-950/70">
             <div className="text-slate-500">Daily AI Calls</div>
             <div className="mt-1 text-base font-extrabold">
               {quotas.aiUsed} / {quotas.aiLimit}
             </div>
           </div>
-          <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950">
+          <div className="rounded-xl border border-sky-200/70 bg-sky-50/70 p-3 dark:border-sky-500/20 dark:bg-slate-950/70">
             <div className="text-slate-500">Monthly Exams</div>
             <div className="mt-1 text-base font-extrabold">
               {quotas.examsUsed} / {quotas.examsLimit}
